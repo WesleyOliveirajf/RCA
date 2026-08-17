@@ -4,6 +4,8 @@ import {
   precisaLiberacaoParaMover,
   podeMoverCard,
   MSG_LEAD_NAO_LIBERADO,
+  cardDisplayName,
+  mergePipelineCard,
 } from '../lib/utils'
 
 describe('precisaLiberacaoParaMover', () => {
@@ -65,5 +67,50 @@ describe('podeMoverCard com liberação', () => {
 describe('MSG_LEAD_NAO_LIBERADO', () => {
   it('tem mensagem de movimentação aberta', () => {
     expect(MSG_LEAD_NAO_LIBERADO).toContain('liberada')
+  })
+})
+
+describe('cardDisplayName', () => {
+  it('prioriza nome fantasia', () => {
+    expect(cardDisplayName({ nome_fantasia: 'Loja X', razao_social: 'Loja X LTDA' })).toBe('Loja X')
+  })
+
+  it('usa razão social quando fantasia está vazia', () => {
+    expect(cardDisplayName({ nome_fantasia: '  ', razao_social: 'VERA LUCIA' })).toBe('VERA LUCIA')
+  })
+
+  it('usa sisplan_id quando não há nome', () => {
+    expect(cardDisplayName({ nome_fantasia: null, razao_social: '', sisplan_id: '60456198' })).toBe('60456198')
+  })
+
+  it('retorna fallback sem cliente', () => {
+    expect(cardDisplayName(null)).toBe('Cliente sem nome')
+  })
+})
+
+describe('mergePipelineCard', () => {
+  const current = {
+    id: 'card-1',
+    etapa: 'negociacao',
+    cliente: { id: 'c1', nome_fantasia: 'Loja Teste', cidade: 'SP' },
+    tarefas_pendentes: [{ id: 't1', status: 'pendente' }],
+  }
+
+  it('preserva cliente quando o payload do banco não traz o objeto', () => {
+    const merged = mergePipelineCard(current, { id: 'card-1', etapa: 'pos_venda', cliente_id: 'c1' })
+    expect(merged.etapa).toBe('pos_venda')
+    expect(merged.cliente).toEqual(current.cliente)
+    expect(merged.tarefas_pendentes).toEqual(current.tarefas_pendentes)
+  })
+
+  it('não deixa cliente nulo do Realtime apagar dados já carregados', () => {
+    const merged = mergePipelineCard(current, { id: 'card-1', etapa: 'pos_venda', cliente: null })
+    expect(merged.cliente).toEqual(current.cliente)
+  })
+
+  it('aceita cliente populado quando o incoming traz o objeto', () => {
+    const incomingCliente = { id: 'c1', nome_fantasia: 'Loja Nova', cidade: 'RJ' }
+    const merged = mergePipelineCard(current, { id: 'card-1', cliente: incomingCliente })
+    expect(merged.cliente).toEqual(incomingCliente)
   })
 })

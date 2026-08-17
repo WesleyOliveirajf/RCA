@@ -32,6 +32,39 @@ export function statusFromEtapa(etapa) {
   return ETAPA_PARA_STATUS[etapa] ?? null
 }
 
+/** Nome visível no Kanban: fantasia → razão social → sisplan_id. */
+export function cardDisplayName(cliente, fallback = 'Cliente sem nome') {
+  if (!cliente) return fallback
+  const fantasia = typeof cliente.nome_fantasia === 'string' ? cliente.nome_fantasia.trim() : ''
+  const razao = typeof cliente.razao_social === 'string' ? cliente.razao_social.trim() : ''
+  const sisplan = cliente.sisplan_id != null ? String(cliente.sisplan_id).trim() : ''
+  return fantasia || razao || sisplan || fallback
+}
+
+/**
+ * Merge de card do pipeline com payload cru (Realtime / UPDATE).
+ * Preserva `cliente` e `tarefas_pendentes` se o incoming não trouxer esses objetos.
+ */
+export function mergePipelineCard(current = {}, incoming = {}) {
+  if (!incoming || typeof incoming !== 'object') return current
+  const merged = { ...current, ...incoming }
+
+  const nextCliente = incoming.cliente
+  const clientePopulado =
+    nextCliente &&
+    typeof nextCliente === 'object' &&
+    Boolean(nextCliente.id || nextCliente.razao_social || nextCliente.nome_fantasia)
+  if (!clientePopulado && current.cliente) {
+    merged.cliente = current.cliente
+  }
+
+  if (!Array.isArray(incoming.tarefas_pendentes) && Array.isArray(current.tarefas_pendentes)) {
+    merged.tarefas_pendentes = current.tarefas_pendentes
+  }
+
+  return merged
+}
+
 /** Funil compartilhado: qualquer usuário autenticado pode ver e mover cards nestas etapas */
 export const ETAPAS_FUNIL_ABERTO = ['inativos', 'primeiro_contato', 'em_analise', 'lead_qualificado']
 

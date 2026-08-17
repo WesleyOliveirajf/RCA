@@ -22,7 +22,7 @@ import { CardDetail } from './CardDetail'
 import { usePipeline } from '@/hooks/usePipeline'
 import { useSync } from '@/hooks/useSync'
 import { useAuth } from '@/contexts/AuthContext'
-import { podeMoverCard, podeLiberar, precisaLiberacaoParaMover, MSG_LEAD_NAO_LIBERADO, formatCurrency, PRIORIDADE_CORES, getColumnOrder, saveColumnOrder, orderedEtapas, getColumnLabels, saveColumnLabels, getPipelineColumns, getCustomColumns, saveCustomColumns, createCustomColumn } from '@/lib/utils'
+import { podeMoverCard, podeLiberar, precisaLiberacaoParaMover, MSG_LEAD_NAO_LIBERADO, formatCurrency, PRIORIDADE_CORES, getColumnOrder, saveColumnOrder, orderedEtapas, getColumnLabels, saveColumnLabels, getPipelineColumns, getCustomColumns, saveCustomColumns, createCustomColumn, cardDisplayName, mergePipelineCard } from '@/lib/utils'
 import { Search, Filter, RefreshCw, AlertCircle, ShieldCheck, CheckCircle2, MapPin, GripVertical, Plus, X, Bell } from 'lucide-react'
 import { sbConcluirLeadTarefa, sbFetchTarefasPendentes } from '@/lib/supabaseData'
 
@@ -49,7 +49,7 @@ function CardDragPreview({ card }) {
         </span>
       </div>
       <h4 className="text-sm font-semibold text-slate-800 leading-tight mb-1">
-        {card.cliente?.nome_fantasia || 'Cliente sem nome'}
+        {cardDisplayName(card.cliente)}
       </h4>
       {(card.cliente?.cidade) && (
         <p className="flex items-center gap-1 text-[11px] text-slate-400">
@@ -139,8 +139,8 @@ export function KanbanBoard() {
   }
 
   function handleCardUpdate(updatedCard) {
-    setCards((prev) => prev.map((c) => (c.id === updatedCard.id ? { ...c, ...updatedCard } : c)))
-    setSelectedCard((prev) => (prev?.id === updatedCard.id ? { ...prev, ...updatedCard } : prev))
+    setCards((prev) => prev.map((c) => (c.id === updatedCard.id ? mergePipelineCard(c, updatedCard) : c)))
+    setSelectedCard((prev) => (prev?.id === updatedCard.id ? mergePipelineCard(prev, updatedCard) : prev))
   }
 
   function handleCreateColumn(event) {
@@ -431,7 +431,7 @@ export function KanbanBoard() {
         await liberarLead(cardId)
         const card = cards.find((c) => c.id === cardId)
         setLiberacaoMsg(
-          `Lead "${card?.cliente?.nome_fantasia || 'Lead'}" liberado com sucesso!`
+          `Lead "${cardDisplayName(card?.cliente, 'Lead')}" liberado com sucesso!`
         )
       } catch (err) {
         setMoveError(err.message || 'Não foi possível liberar o lead')
@@ -479,7 +479,7 @@ export function KanbanBoard() {
       y: e.clientY,
       card,
       cardId: card.id,
-      cardName: card.cliente?.nome_fantasia || 'Lead',
+      cardName: cardDisplayName(card.cliente, 'Lead'),
       canRelease,
       moveTargets,
     })
@@ -637,7 +637,7 @@ export function KanbanBoard() {
                     <div key={tarefa.id} className="flex flex-col gap-2 rounded-xl bg-white/55 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                       <p className="min-w-0 truncate text-xs text-amber-800/90">
                         <span className="font-semibold">{tarefa.titulo}</span>
-                        {card?.cliente?.nome_fantasia ? ` • ${card.cliente.nome_fantasia}` : ''}
+                        {card?.cliente ? ` • ${cardDisplayName(card.cliente, '')}` : ''}
                       </p>
                       <button
                         type="button"

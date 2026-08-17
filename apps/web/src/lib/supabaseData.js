@@ -61,22 +61,30 @@ export async function sbFetchPipelineCards() {
   return data ?? []
 }
 
+async function sbFetchClientesByIds(ids) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return []
+
+  const clientes = []
+  const BATCH = 80
+  for (let i = 0; i < unique.length; i += BATCH) {
+    const batch = unique.slice(i, i + BATCH)
+    const { data, error } = await supabase.from('clientes').select('*').in('id', batch)
+    if (error) throw error
+    clientes.push(...(data ?? []))
+  }
+  return clientes
+}
+
 export async function sbEnrichCardsWithClientes(cards) {
   if (!cards.length) return []
 
   const ids = [...new Set(cards.map((c) => c.cliente_id).filter(Boolean))]
   const cardIds = cards.map((c) => c.id).filter(Boolean)
-  let clientes = []
-  if (ids.length > 0 && ids.length <= 100) {
-    const { data, error } = await supabase.from('clientes').select('*').in('id', ids)
-    if (error) throw error
-    clientes = data ?? []
-  } else {
-    clientes = await sbFetchClientes()
-  }
-
+  const clientes = await sbFetchClientesByIds(ids)
   const map = Object.fromEntries(clientes.map((c) => [c.id, c]))
   const tarefasByCard = {}
+  let tarefasLoadFailed = false
   if (cardIds.length > 0) {
     try {
       const tarefas = []
@@ -97,6 +105,7 @@ export async function sbEnrichCardsWithClientes(cards) {
         tarefasByCard[tarefa.card_id].push(tarefa)
       }
     } catch (err) {
+      tarefasLoadFailed = true
       console.warn('Tarefas pendentes não carregadas:', err.message)
     }
   }
@@ -104,8 +113,10 @@ export async function sbEnrichCardsWithClientes(cards) {
   return cards.map((card) => ({
     ...card,
     valor_proposta: card.valor_proposta != null ? Number(card.valor_proposta) : null,
-    cliente: map[card.cliente_id] ?? null,
-    tarefas_pendentes: tarefasByCard[card.id] ?? [],
+    cliente: map[card.cliente_id] ?? card.cliente ?? null,
+    tarefas_pendentes: tarefasLoadFailed
+      ? (card.tarefas_pendentes ?? [])
+      : (tarefasByCard[card.id] ?? []),
   }))
 }
 

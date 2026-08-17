@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Bell,
 } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, cardDisplayName } from '@/lib/utils'
 
 const PRIORIDADE_STYLES = {
   baixa: {
@@ -187,7 +187,7 @@ export function KanbanCard({
 
       {/* ── Client name ── */}
       <h4 className="text-sm font-semibold text-slate-800 leading-tight mb-1 group-hover:text-rca-primary transition-colors">
-        {card.cliente?.nome_fantasia || 'Cliente sem nome'}
+        {cardDisplayName(card.cliente)}
       </h4>
 
       {/* ── Segment + City ── */}

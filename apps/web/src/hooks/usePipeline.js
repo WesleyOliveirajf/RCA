@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase, isDemoMode } from '@/lib/supabase'
 import { api } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
-import { podeMoverCard, podeLiberar, precisaLiberacaoParaMover, MSG_LEAD_NAO_LIBERADO, statusFromEtapa } from '@/lib/utils'
+import { podeMoverCard, podeLiberar, precisaLiberacaoParaMover, MSG_LEAD_NAO_LIBERADO, statusFromEtapa, mergePipelineCard } from '@/lib/utils'
 import {
   sbFetchPipelineCards,
   sbEnrichCardsWithClientes,
@@ -44,7 +44,7 @@ export function usePipeline() {
         (payload) => {
           if (payload.new?.id) {
             setCards((prev) =>
-              prev.map((c) => (c.id === payload.new.id ? { ...c, ...payload.new } : c))
+              prev.map((c) => (c.id === payload.new.id ? mergePipelineCard(c, payload.new) : c))
             )
           }
         }
@@ -119,7 +119,7 @@ export function usePipeline() {
     try {
       const data = await sbMoverCard(cardId, etapaDestino, posicao, etapaAnterior)
       setCards((prev) =>
-        prev.map((card) => (card.id === cardId ? { ...card, ...data } : card))
+        prev.map((card) => (card.id === cardId ? mergePipelineCard(card, data) : card))
       )
       setError(null)
     } catch (err) {
@@ -206,7 +206,7 @@ export function usePipeline() {
       }
 
       setCards((prev) =>
-        prev.map((c) => (c.id === cardId ? { ...c, ...updatedCard } : c))
+        prev.map((c) => (c.id === cardId ? mergePipelineCard(c, updatedCard) : c))
       )
       setError(null)
     } catch (err) {

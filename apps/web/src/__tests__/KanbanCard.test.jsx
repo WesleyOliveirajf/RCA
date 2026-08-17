@@ -65,4 +65,20 @@ describe('KanbanCard', () => {
     })
     expect(screen.queryByTitle('Marcar lead como liberado')).toBeNull()
   })
+
+  it('usa razão social quando nome fantasia está vazio', () => {
+    renderCard({
+      card: {
+        ...baseCard,
+        cliente: { nome_fantasia: '', razao_social: 'VERA LUCIA PAIVA MENDES GASPERSEN', cidade: 'PIRASSUNUNGA', estado: 'SP' },
+      },
+    })
+    expect(screen.getByText('VERA LUCIA PAIVA MENDES GASPERSEN')).toBeTruthy()
+    expect(screen.queryByText('Cliente sem nome')).toBeNull()
+  })
+
+  it('mostra fallback somente quando não há cliente', () => {
+    renderCard({ card: { ...baseCard, cliente: null } })
+    expect(screen.getByText('Cliente sem nome')).toBeTruthy()
+  })
 })
