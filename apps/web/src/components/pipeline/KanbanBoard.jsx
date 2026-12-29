@@ -25,6 +25,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { podeMoverCard, podeLiberar, precisaLiberacaoParaMover, MSG_LEAD_NAO_LIBERADO, formatCurrency, PRIORIDADE_CORES, getColumnOrder, saveColumnOrder, orderedEtapas, getColumnLabels, saveColumnLabels, getPipelineColumns, getCustomColumns, saveCustomColumns, createCustomColumn, cardDisplayName, mergePipelineCard } from '@/lib/utils'
 import { Search, Filter, RefreshCw, AlertCircle, ShieldCheck, CheckCircle2, MapPin, GripVertical, Plus, X, Bell } from 'lucide-react'
 import { sbConcluirLeadTarefa, sbFetchTarefasPendentes } from '@/lib/supabaseData'
+import SugestoesDoDia from '@/components/ia/SugestoesDoDia'
 
 /**
  * Preview card exibido durante drag-and-drop.
@@ -656,6 +657,8 @@ export function KanbanBoard() {
           </div>
         </div>
       )}
+
+      <SugestoesDoDia cards={cards} onAbrir={setSelectedCard} />
 
       <DndContext
         sensors={sensors}

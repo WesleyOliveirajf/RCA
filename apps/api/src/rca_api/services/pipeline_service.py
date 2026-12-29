@@ -1,29 +1,32 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from rca_api.core.exceptions import AppError, ForbiddenError, NotFoundError
 from rca_api.core.security import (
-    pode_acessar_cliente,
     pode_excluir_card,
-    pode_interagir_com_card,
-    pode_mover_para_etapa,
+    pode_mover_card,
     pode_ver_card,
-    precisa_liberacao_para_mover,
 )
 from rca_api.integrations.n8n import notificar_n8n
 from rca_api.repositories.pipeline_repository import PipelineRepository
 from rca_api.schemas.auth import CurrentUser
 from rca_api.schemas.pipeline import (
+    DesqualificarLeadRequest,
     MoverCardRequest,
     PipelineCardCreate,
     PipelineCardUpdate,
-    DesqualificarLeadRequest,
 )
 
 NUTRICAO_MOTIVOS = {"timing_ruim", "decisor_errado"}
 
 
 def _agendado_para_de_vencimento(vencimento: date) -> str:
-    return datetime(vencimento.year, vencimento.month, vencimento.day, tzinfo=timezone.utc).isoformat()
+    return datetime(
+        vencimento.year,
+        vencimento.month,
+        vencimento.day,
+        tzinfo=UTC,
+    ).isoformat()
+
 
 ETAPA_PARA_STATUS = {
     "inativos": "inativo",
@@ -66,6 +69,15 @@ class PipelineService:
     async def mover(self, card_id: str, dados: MoverCardRequest, user: CurrentUser) -> dict:
         card = self.obter(card_id, user)
         etapa_anterior = card["etapa"]
+        if not pode_mover_card(
+            user.perfil,
+            card.get("responsavel_id"),
+            user.id,
+            etapa_anterior,
+            dados.etapa_destino,
+            card.get("liberado"),
+        ):
+            raise ForbiddenError("Sem permissão para mover este card para a etapa informada")
 
         update = {"etapa": dados.etapa_destino}
         if dados.posicao is not None:
@@ -111,12 +123,14 @@ class PipelineService:
 
     def liberar(self, card_id: str, user: CurrentUser) -> dict:
         card = self.obter(card_id, user)
+        if user.perfil not in ("supervisor", "admin", "superadmin"):
+            raise ForbiddenError("Somente gestores podem liberar leads")
         if card.get("etapa") != "lead_qualificado":
             raise AppError("O card precisa estar na etapa Lead Qualificado para ser liberado")
         if card.get("liberado"):
             raise AppError("Este lead já foi liberado")
 
-        liberado_em = datetime.now(timezone.utc)
+        liberado_em = datetime.now(UTC)
         atualizado = self._repo.atualizar(
             card_id,
             {
@@ -149,7 +163,7 @@ class PipelineService:
         card = self.obter(card_id, user)
 
         hoje = date.today()
-        agora = datetime.now(timezone.utc)
+        agora = datetime.now(UTC)
         cliente_id = card["cliente_id"]
         checklist = dados.checklist.model_dump()
 

@@ -22,14 +22,20 @@ class ClienteRepository:
         return result.data or []
 
     def buscar_por_id(self, cliente_id: str) -> dict | None:
-        result = self._db.table("clientes").select("*").eq("id", cliente_id).maybe_single().execute()
-        return result.data
+        result = (
+            self._db.table("clientes").select("*").eq("id", cliente_id).maybe_single().execute()
+        )
+        return result.data if result else None
 
     def buscar_por_sisplan_id(self, sisplan_id: str) -> dict | None:
         result = (
-            self._db.table("clientes").select("id").eq("sisplan_id", sisplan_id).maybe_single().execute()
+            self._db.table("clientes")
+            .select("id")
+            .eq("sisplan_id", sisplan_id)
+            .maybe_single()
+            .execute()
         )
-        return result.data
+        return result.data if result else None
 
     def inserir(self, dados: dict) -> dict:
         result = self._db.table("clientes").insert(dados).execute()

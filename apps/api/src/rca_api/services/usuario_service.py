@@ -1,4 +1,4 @@
-from rca_api.core.exceptions import ForbiddenError, NotFoundError
+from rca_api.core.exceptions import NotFoundError
 from rca_api.schemas.auth import UsuarioCreate, UsuarioUpdate
 
 
@@ -56,7 +56,9 @@ class UsuarioService:
         return perfil.data
 
     def remover(self, usuario_id: str) -> None:
-        perfil = self._db.table("usuarios").select("id, perfil").eq("id", usuario_id).single().execute()
+        perfil = (
+            self._db.table("usuarios").select("id, perfil").eq("id", usuario_id).single().execute()
+        )
         if not perfil.data:
             raise NotFoundError("Usuário")
 

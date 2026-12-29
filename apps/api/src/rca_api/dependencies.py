@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, Request
 from supabase import Client, create_client
 
 from rca_api.config import Settings, get_settings
@@ -42,22 +42,23 @@ async def get_current_user(
     user_id = auth_response.user.id
     email = auth_response.user.email or ""
 
-    profile = (
+    profile_response = (
         supabase.table("usuarios")
         .select("id, nome, email, perfil, ativo")
         .eq("id", user_id)
-        .single()
+        .maybe_single()
         .execute()
     )
+    profile = profile_response.data if profile_response else None
 
-    if not profile.data or not profile.data.get("ativo", False):
+    if not profile or not profile.get("ativo", False):
         raise ForbiddenError("Usuário inativo ou sem perfil")
 
     return CurrentUser(
         id=user_id,
         email=email,
-        nome=profile.data["nome"],
-        perfil=profile.data["perfil"],
+        nome=profile["nome"],
+        perfil=profile["perfil"],
     )
 
 

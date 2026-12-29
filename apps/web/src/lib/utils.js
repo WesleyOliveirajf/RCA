@@ -1,10 +1,13 @@
+const currencyFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const dateFormatter = new Intl.DateTimeFormat('pt-BR')
+
 export function formatCurrency(value) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value ?? 0)
+  return currencyFormatter.format(value ?? 0)
 }
 
 export function formatDate(date) {
   if (!date) return '—'
-  return new Intl.DateTimeFormat('pt-BR').format(new Date(date))
+  return dateFormatter.format(new Date(date))
 }
 
 export const ETAPAS = [
@@ -65,34 +68,41 @@ export function mergePipelineCard(current = {}, incoming = {}) {
   return merged
 }
 
-/** Funil compartilhado: qualquer usuário autenticado pode ver e mover cards nestas etapas */
+/** Funil compartilhado: qualquer usuário autenticado pode ver e mover cards nestas etapas. */
 export const ETAPAS_FUNIL_ABERTO = ['inativos', 'primeiro_contato', 'em_analise', 'lead_qualificado']
 
 export function etapaFunilAberto(etapa) {
-  return true
+  return ETAPAS_FUNIL_ABERTO.includes(etapa)
 }
 
 export function precisaLiberacaoParaMover({ etapaAtual, etapaDestino, liberado }) {
-  return false
+  return etapaAtual === 'lead_qualificado' && etapaDestino === 'negociacao' && !liberado
+}
+
+function ehGestor(perfil) {
+  return ['supervisor', 'admin', 'superadmin'].includes(perfil)
 }
 
 export function podeInteragirComCard({ perfil, responsavelId, userId, etapaAtual }) {
-  return true
+  return ehGestor(perfil) || responsavelId === userId || etapaFunilAberto(etapaAtual)
 }
 
 export function podeMoverParaEtapa({ perfil, responsavelId, userId, etapaDestino }) {
-  return true
+  return ehGestor(perfil) || responsavelId === userId || etapaFunilAberto(etapaDestino)
 }
 
 export function podeMoverCard(ctx) {
-  return true
+  const { perfil, responsavelId, userId, etapaAtual, etapaDestino, liberado } = ctx
+  if (!podeInteragirComCard({ perfil, responsavelId, userId, etapaAtual })) return false
+  if (!podeMoverParaEtapa({ perfil, responsavelId, userId, etapaDestino })) return false
+  return !precisaLiberacaoParaMover({ etapaAtual, etapaDestino, liberado })
 }
 
 export const MSG_LEAD_NAO_LIBERADO =
-  'Movimentação liberada para qualquer etapa do pipeline.'
+  'Este lead precisa ser liberado antes de avançar para a negociação.'
 
 export function podeLiberar({ perfil, etapaAtual, liberado }) {
-  return true
+  return ehGestor(perfil) && etapaAtual === 'lead_qualificado' && !liberado
 }
 
 export const PRIORIDADE_CORES = {
@@ -171,4 +181,3 @@ export function saveColumnLabels(labels) {
     localStorage.setItem(COLUMN_LABELS_KEY, JSON.stringify(labels))
   } catch { /* ignore */ }
 }
-

@@ -23,6 +23,8 @@ class EtapaResumo(BaseModel):
     etapa: str
     total: int
     valor_medio: float = 0
+    valor_historico_total: float = 0
+    score_medio: int = 0
     tempo_medio_dias: float = 0
 
 

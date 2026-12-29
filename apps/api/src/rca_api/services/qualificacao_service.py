@@ -1,9 +1,10 @@
-from rca_api.core.exceptions import NotFoundError
+from rca_api.core.exceptions import ForbiddenError, NotFoundError
+from rca_api.core.security import pode_ver_card
 from rca_api.integrations.n8n import notificar_n8n
 from rca_api.repositories.pipeline_repository import PipelineRepository
 from rca_api.repositories.qualificacao_repository import QualificacaoRepository
 from rca_api.schemas.auth import CurrentUser
-from rca_api.schemas.qualificacao import AvaliacaoLead, AprovarLeadRequest
+from rca_api.schemas.qualificacao import AprovarLeadRequest, AvaliacaoLead
 
 
 class QualificacaoService:
@@ -15,11 +16,20 @@ class QualificacaoService:
         card = self._pipeline_repo.buscar_por_id(card_id)
         if not card:
             raise NotFoundError("Card")
+        if not pode_ver_card(
+            user.perfil,
+            card.get("responsavel_id"),
+            user.id,
+            card.get("etapa"),
+        ):
+            raise ForbiddenError("Sem permissão para acessar este card")
 
         payload = dados.model_dump()
         payload["card_id"] = card_id
         payload["avaliador_id"] = user.id
         qualificacao = self._qual_repo.criar(payload)
+        if not qualificacao:
+            raise NotFoundError("Qualificação")
 
         score_total = qualificacao.get("score_total")
         if dados.aprovado:
@@ -44,6 +54,13 @@ class QualificacaoService:
         card = self._pipeline_repo.buscar_por_id(card_id)
         if not card:
             raise NotFoundError("Card")
+        if not pode_ver_card(
+            user.perfil,
+            card.get("responsavel_id"),
+            user.id,
+            card.get("etapa"),
+        ):
+            raise ForbiddenError("Sem permissão para acessar este card")
 
         pendentes = self._qual_repo.listar_pendentes()
         qual = next((q for q in pendentes if q.get("card_id") == card_id), None)
@@ -51,6 +68,8 @@ class QualificacaoService:
             raise NotFoundError("Qualificação pendente")
 
         result = self._qual_repo.atualizar_aprovacao(qual["id"], dados.aprovado, dados.observacoes)
+        if not result:
+            raise NotFoundError("Qualificação")
 
         if dados.aprovado:
             self._pipeline_repo.atualizar(card_id, {"etapa": "lead_qualificado"})

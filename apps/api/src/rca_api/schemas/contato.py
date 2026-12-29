@@ -49,6 +49,7 @@ class ContatoResponse(BaseModel):
     resultado: ResultadoContato | None = None
     duracao_minutos: int | None = None
     data_contato: datetime
+    proximo_contato: date | None = None
 
 
 class ContatoPendenteResponse(BaseModel):

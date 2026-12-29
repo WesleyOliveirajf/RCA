@@ -17,7 +17,7 @@ class QualificacaoRepository:
             .maybe_single()
             .execute()
         )
-        return result.data
+        return result.data if result else None
 
     def listar_por_card(self, card_id: str) -> list[dict]:
         result = (
@@ -47,7 +47,12 @@ class QualificacaoRepository:
         )
         return result.data or []
 
-    def atualizar_aprovacao(self, qualificacao_id: str, aprovado: bool, observacoes: str | None) -> dict:
+    def atualizar_aprovacao(
+        self,
+        qualificacao_id: str,
+        aprovado: bool,
+        observacoes: str | None,
+    ) -> dict:
         result = (
             self._db.table("qualificacoes")
             .update({"aprovado": aprovado, "observacoes": observacoes})

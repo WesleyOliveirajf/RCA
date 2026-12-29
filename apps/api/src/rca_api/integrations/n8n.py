@@ -13,6 +13,7 @@ WEBHOOKS = {
     "lead_qualificado": "/webhook/lead-qualificado",
     "negociacao": "/webhook/negociacao",
     "banco_potenciais": "/webhook/banco-potenciais",
+    "sequencia_email_educacional": "/webhook/sequencia-email-educacional",
 }
 
 

@@ -3,7 +3,7 @@
 Documento de contexto permanente do **Sistema RCA** (Reativação Comercial Automatizada).  
 Leia este arquivo **antes** de alterar código, schema ou deploy. Complementa `README.md`, `docs/ARCHITECTURE.md` e `SDD_Sistema_RCA.md`.
 
-**Última atualização:** 2026-07-20
+**Última atualização:** 2026-12-29
 
 ---
 
@@ -25,6 +25,7 @@ Plataforma web para reativação de clientes inativos:
 | Backend | Python FastAPI | Railway |
 | Banco / Auth | Supabase PostgreSQL 17 + RLS | Supabase (`us-east-2`) |
 | Automação | N8N | Hostinger |
+| IA (sugestões do dia e organizar relato) | Supabase Edge Function (Deno) + Groq | Supabase (`supabase/functions/ia`) |
 | ERP | SISPLAN via ODBC | On-prem / rede interna |
 
 ### Projeto Supabase (produção)
@@ -62,6 +63,8 @@ RCA/
 │               ├── supabase.js      # client anon
 │               └── supabaseData.js  # queries/RPCs diretas no Supabase
 ├── supabase/migrations/     # fonte da verdade do schema + RLS + RPCs
+├── supabase/functions/ia/   # Edge Function do assistente de IA (Deno) + testes
+├── supabase/tests/          # testes SQL (rodar com psql; ver seção 8)
 ├── n8n/workflows/
 ├── docs/
 ├── odbc/
@@ -108,6 +111,8 @@ Funções RLS importantes:
 | `lead_desqualificacoes` / `lead_tarefas` / `lead_nutricao` | Fluxo de desqualificação |
 | `configuracoes` | Config por usuário/sistema |
 | `sync_logs` / `audit_logs` | Operacional / auditoria |
+| `ia_sugestoes` | Cache diário das sugestões da IA (sem policy: só a Edge Function acessa) |
+| `ia_uso` | Registro de consumo da IA (sem prompt nem relato); admin lê, vendedor não |
 
 Migrations: `supabase/migrations/`. Preferir `apply_migration` via MCP **e** gravar o mesmo SQL no repositório.
 
@@ -122,6 +127,7 @@ Expostas a `authenticated` (após hardening — migration 013):
 | `fn_admin_create_user` | Admin cria usuário |
 | `fn_liberar_lead` | Liberação de lead |
 | `fn_criar_cliente` | **Cadastro manual** de cliente + card `inativos` |
+| `fn_ia_candidatos` | Candidatos do assistente de IA. `SECURITY INVOKER`: o RLS do usuário decide o que é visível |
 
 Helpers internas (`fn_pode_*`, etc.) **não** devem ser re-expostas a `anon`/`PUBLIC` sem necessidade.
 
@@ -179,6 +185,35 @@ O handler genérico devolvia só `"Erro interno do servidor"`.
 
 ---
 
+## 6.1 Changelog de agentes — 2026-12-29: Assistente de IA
+
+Duas ajudas ao vendedor. **A IA sugere, a pessoa decide:** ela nunca move card, salva contato, cria tarefa nem envia mensagem.
+
+- **F1 Sugestões do dia:** painel acima do Kanban, até 10 clientes com ação, canal e motivo.
+- **F2 Organizar relato:** botão na aba Contatos do card; propõe resultado, próximo contato e tarefa para a pessoa revisar.
+
+### Como funciona
+
+- Edge Function `ia` (Deno) em `supabase/functions/ia/`, autenticada com o JWT do usuário, que chama o Groq. Modelos: `openai/gpt-oss-120b` no F1 e `openai/gpt-oss-20b` no F2; cada um é reserva do outro.
+- O banco filtra e pontua (`fn_ia_candidatos`); a IA recebe só 15 finalistas, em **uma chamada por usuário por dia**.
+- Sem IA (falha, cota ou chave ausente): F1 usa regras fixas (`origem: "regras"`); F2 mostra aviso e o formulário manual segue igual. O F1 nunca devolve erro por falha da IA.
+- **Privacidade:** e-mail, CNPJ/CPF, telefone e nomes cadastrados viram marcadores antes de sair e são restaurados na resposta. `card_id` e `cliente_id` nunca saem. Detalhes em `privacidade.ts`.
+- **Cotas** (contadas em `ia_uso`): F1 = 1 geração + 2 atualizações por dia; F2 = 15 por 24 h por usuário; 90 por modelo em 24 h, todos somados. O limite do Groq vale para a **organização inteira**: projetar para 100 req/dia por modelo.
+- Camadas: `index.ts` liga o `withSupabase`; `rota.ts` valida, aplica cotas e orquestra (sem conhecer o Supabase); `uso.ts` é o acesso a dados; `groq.ts` é a única que usa rede; os demais módulos são funções puras.
+
+### Operação
+
+- **Segredo:** `GROQ_API_KEY` só em `supabase secrets` (nunca em `VITE_*`, no Git ou em chat). Opcionais: `IA_BASE_URL`, `IA_MODELO_SUGESTOES`, `IA_MODELO_RELATO`.
+- **Desligar sem deploy:** `UPDATE public.configuracoes SET valor = 'false' WHERE chave = 'ia_habilitada';` (a coluna é JSONB; a função aceita `true` e `"true"`).
+- **Consumo:** SQL do `docs/SDD_Assistente_IA.md`, seção 13, sobre `ia_uso`.
+- **Antes de usar dados reais:** ativar Zero Data Retention em console.groq.com/settings/data-controls.
+
+### Estado em 2026-12-29
+
+Código, migration `20261229000002_assistente_ia.sql` e testes prontos (Deno, Vitest e SQL). **A migration, o secret e o deploy ainda não foram aplicados em produção**, e a avaliação manual do F2 (SDD, seção 11) ainda não foi feita.
+
+---
+
 ## 7. Armadilhas conhecidas (não repetir)
 
 1. **`Decimal` / `date` / `datetime` no `model_dump`**  
@@ -204,6 +239,23 @@ O handler genérico devolvia só `"Erro interno do servidor"`.
 
 8. **Não confundir projetos Supabase**  
    RCA = `lgsxqipuydyyxqkvbfth` (`crm`).
+
+9. **O banco remoto `crm` difere das migrations** (conferido em 2026-12-29, **não corrigido**):
+   - `pipeline_cards` tem a política `cards_all_authenticated` (`ALL`, `true`): qualquer usuário autenticado lê e altera todos os cards. As políticas restritivas das migrations `20260630000011/12` não estão aplicadas, e não há `CHECK` de etapa.
+   - `lead_tarefas.tipo` aceita `contato` (a constraint do repositório não).
+   - `clientes.nome_contato` existe no remoto, mas só é criada no repositório pela migration da IA.
+   - Consequência: no remoto, o isolamento de cards em `negociacao` do assistente depende do filtro dentro de `fn_ia_candidatos`. Relate a divergência ao usuário antes de mexer em RLS.
+
+10. **O conector Supabase pode enxergar outro projeto.** Em 2026-12-29 a sessão só listava `biblicoestudo`, não o `crm`, e as consultas foram recusadas. Confira `list_projects` e o ref antes de qualquer SQL ou migration; se o `crm` não aparecer, peça ao usuário para rodar o SQL no editor.
+
+11. **Versão de migration duplicada quebra o `db push`.** Antes de criar uma, rode `ls supabase/migrations | tail`: outra pessoa ou sessão pode ter criado a mesma data (aconteceu com `20261229000001`).
+
+12. **Assistente de IA:**
+    - Nunca enviar nome, telefone, e-mail, CNPJ ou ids ao provedor.
+    - `configuracoes.valor` é JSONB.
+    - `service_role` na Edge Function só toca `ia_sugestoes`, `ia_uso` e `configuracoes`; todo dado de negócio passa pelo cliente do usuário (RLS).
+    - Texto vindo da IA nunca vai em `dangerouslySetInnerHTML`.
+    - Não alterar `pipeline_cards.score`/`prioridade` nem `prioridade_service.py` por causa da IA.
 
 ---
 
@@ -232,6 +284,8 @@ SELECT public.fn_criar_cliente(p_razao_social := 'Teste');
 -- limpar dados de teste depois
 ```
 
+Testes SQL do assistente: `supabase/tests/assistente_ia.test.sql` (`psql -v ON_ERROR_STOP=1 -f ...`). Diferente do método acima, rodam dentro de `BEGIN ... ROLLBACK` e usam `SET LOCAL ROLE authenticated`: sem isso o MCP roda como `postgres` e o RLS não é testado.
+
 ---
 
 ## 9. Mapa rápido de arquivos (cadastro de clientes)
@@ -247,6 +301,23 @@ SELECT public.fn_criar_cliente(p_razao_social := 'Teste');
 | Schema | `apps/api/src/rca_api/schemas/cliente.py` |
 | Repo | `apps/api/src/rca_api/repositories/cliente_repository.py` |
 | RPC SQL | `supabase/migrations/20260720000001_fn_criar_cliente.sql` |
+
+### Assistente de IA
+
+| Etapa | Arquivo |
+|-------|---------|
+| Entrada da função | `supabase/functions/ia/index.ts` |
+| Rotas, cotas e orquestração | `supabase/functions/ia/rota.ts` |
+| Acesso a dados | `supabase/functions/ia/uso.ts` |
+| Chamada ao Groq | `supabase/functions/ia/groq.ts` |
+| Privacidade, datas, config | `privacidade.ts`, `datas.ts`, `config.ts` (mesma pasta) |
+| F1 e F2 (prompt, schema, validação) | `sugestoes.ts` e `relato.ts` (mesma pasta) |
+| Migration e RPC | `supabase/migrations/20261229000002_assistente_ia.sql` |
+| Testes SQL | `supabase/tests/assistente_ia.test.sql` |
+| Cliente da função | `apps/web/src/lib/ia.js` |
+| Painel do F1 | `apps/web/src/components/ia/SugestoesDoDia.jsx` + `hooks/useSugestoesIA.js` |
+| Botão do F2 | `apps/web/src/components/ia/OrganizarRelato.jsx` (usado em `CardDetail.jsx`) |
+| CI da função | `.github/workflows/functions-ci.yml` |
 
 ---
 
@@ -271,6 +342,8 @@ SELECT public.fn_criar_cliente(p_razao_social := 'Teste');
 | `SDD_Sistema_RCA.md` | Spec funcional completa |
 | `RELATORIO-PRODUCAO.md` | Achados de audit de produção (se presente) |
 | `odbc/README.md` | Sync SISPLAN / Excel |
+| `docs/SDD_Assistente_IA.md` | Spec do assistente de IA (F1 e F2), cotas, privacidade e publicação |
+| `docs/AJUSTES.md` | Histórico de ajustes e itens em andamento |
 
 ---
 
@@ -283,3 +356,12 @@ SELECT public.fn_criar_cliente(p_razao_social := 'Teste');
 - [ ] Migration no repo **e** aplicada no Supabase `crm`
 - [ ] Teste: gestor e vendedor veem o cliente após criar
 - [ ] Atualizar **esta seção 6** (changelog) se a regra mudar de novo
+
+### Ao tocar no assistente de IA
+
+- [ ] Nada pessoal no payload do provedor (rodar `deno test supabase/functions/ia`)
+- [ ] Falha da IA não vira erro no F1 (cai em `regras`) e não quebra o Kanban
+- [ ] `deno check`, `deno test`, `npm run lint`, `npm test -- --run` e `npm run build` passam
+- [ ] Migration idempotente, com versão única, e testes SQL com `SET LOCAL ROLE`
+- [ ] Segredo só em `supabase secrets`; nada de chave em arquivo ou chat
+- [ ] Atualizar **a seção 6.1** (changelog) se a regra mudar

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 
-from rca_api.core.exceptions import AppError, ForbiddenError
-from rca_api.dependencies import AdminDep, CurrentUserDep, get_supabase_client
+from rca_api.core.exceptions import AppError
+from rca_api.dependencies import AdminDep, get_supabase_client
 from rca_api.schemas.auth import UsuarioCreate, UsuarioUpdate
 from rca_api.services.usuario_service import UsuarioService
 

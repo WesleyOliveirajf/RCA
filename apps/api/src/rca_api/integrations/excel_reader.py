@@ -4,7 +4,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-import pyodbc
+try:
+    import pyodbc
+except ImportError:  # Permite testes e ambientes sem driver ODBC instalado.
+    pyodbc = None
 
 from rca_api.config import get_settings
 
@@ -71,7 +74,7 @@ def _parse_date(value: Any) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         return datetime.fromordinal(datetime(1899, 12, 30).toordinal() + int(value)).date()
 
     text = str(value).strip()
@@ -88,7 +91,7 @@ def _parse_decimal(value: Any) -> float:
         return 0.0
     if isinstance(value, Decimal):
         return float(value)
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         return float(value)
 
     text = str(value).strip().replace("R$", "").replace(" ", "")
@@ -145,7 +148,11 @@ def _mapear_row(row: dict[str, Any]) -> dict:
 
 def _connection_string() -> str:
     settings = get_settings()
-    excel_path = Path(settings.sisplan_excel_path).expanduser() if settings.sisplan_excel_path else None
+    excel_path = (
+        Path(settings.sisplan_excel_path).expanduser()
+        if settings.sisplan_excel_path
+        else None
+    )
     if not excel_path:
         project_root = Path(__file__).resolve().parents[5]
         excel_files = sorted((project_root / "odbc").glob("*.xls*"))

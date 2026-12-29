@@ -13,7 +13,15 @@ StatusCliente = Literal[
     "descartado",
     "desqualificado",
 ]
-EtapaPipeline = str
+EtapaPipeline = Literal[
+    "inativos",
+    "primeiro_contato",
+    "lead_qualificado",
+    "negociacao",
+    "pos_venda",
+    "banco_potenciais",
+    "desqualificados",
+]
 Prioridade = Literal["baixa", "media", "alta", "urgente"]
 
 
@@ -43,6 +51,7 @@ class ClienteCreate(ClienteBase):
 class ClienteResponse(ClienteBase):
     id: str
     sisplan_id: str | None = None
+    endereco: str | None = None
     ultima_compra: date | None = None
     valor_historico: Decimal = Decimal("0")
     qtd_compras: int = 0
@@ -54,7 +63,17 @@ class ClienteFilter(BaseModel):
     status: StatusCliente | None = None
     cidade: str | None = None
     segmento: str | None = None
-    ordem: str = "ultima_compra"
+    ordem: Literal[
+        "razao_social",
+        "nome_fantasia",
+        "cidade",
+        "estado",
+        "status",
+        "ultima_compra",
+        "valor_historico",
+        "created_at",
+        "updated_at",
+    ] = "ultima_compra"
     direcao: Literal["asc", "desc"] = "asc"
     limite: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0)
@@ -70,6 +89,7 @@ class ClienteUpdate(BaseModel):
     cidade: str | None = None
     estado: str | None = None
     segmento: str | None = None
+    nome_contato: str | None = None
     tags: list[str] | None = None
     status: StatusCliente | None = None
     ultima_compra: date | None = None

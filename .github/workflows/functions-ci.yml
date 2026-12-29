@@ -1,0 +1,31 @@
+name: Functions CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/functions-ci.yml'
+  pull_request:
+    paths:
+      - 'supabase/functions/**'
+
+defaults:
+  run:
+    working-directory: supabase/functions/ia
+
+jobs:
+  deno:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Check
+        run: deno check *.ts
+
+      - name: Test
+        run: deno test

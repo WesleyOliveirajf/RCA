@@ -2,7 +2,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-import pyodbc
+try:
+    import pyodbc
+except ImportError:  # Permite testes e ambientes sem driver ODBC instalado.
+    pyodbc = None
 
 from rca_api.config import get_settings
 from rca_api.integrations.excel_reader import _mapear_row as mapear_excel_row

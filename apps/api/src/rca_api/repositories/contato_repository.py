@@ -16,8 +16,10 @@ class ContatoRepository:
         return result.data or []
 
     def buscar_por_id(self, contato_id: str) -> dict | None:
-        result = self._db.table("contatos").select("*").eq("id", contato_id).maybe_single().execute()
-        return result.data
+        result = (
+            self._db.table("contatos").select("*").eq("id", contato_id).maybe_single().execute()
+        )
+        return result.data if result else None
 
     def criar(self, dados: dict) -> dict:
         result = self._db.table("contatos").insert(dados).execute()
