@@ -216,7 +216,6 @@ export function validarSugestoes(bruto: unknown, candidatos: Candidato[]): ItemS
  */
 export function consolidar(candidatos: Candidato[], ia: ItemSugestao[] | null): ItemSugestao[] {
   const max = LIMITES.itensMaximos;
-  const doIa = new Map((ia ?? []).map((i) => [i.card_id, i]));
   const usados = new Set<string>();
   const saida: ItemSugestao[] = [];
   const incluir = (item: ItemSugestao) => {
@@ -227,10 +226,9 @@ export function consolidar(candidatos: Candidato[], ia: ItemSugestao[] | null): 
 
   const vencidos = candidatos.filter(vencido);
   // Entre os vencidos, a ordem da IA primeiro; os que ela omitiu entram depois, por pontos.
-  const ordemIa = (ia ?? []).map((i) => i.card_id);
-  const vencidosDoIa = ordemIa.filter((id) => vencidos.some((v) => v.card_id === id));
-  for (const id of vencidosDoIa) incluir(doIa.get(id)!);
-  for (const v of vencidos) incluir(doIa.get(v.card_id) ?? itemDeRegras(v));
+  const idsVencidos = new Set(vencidos.map((v) => v.card_id));
+  for (const item of ia ?? []) if (idsVencidos.has(item.card_id)) incluir(item);
+  for (const v of vencidos) incluir(itemDeRegras(v));
 
   for (const item of ia ?? []) incluir(item);
   for (const c of candidatos) incluir(itemDeRegras(c));

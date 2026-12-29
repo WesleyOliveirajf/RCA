@@ -95,6 +95,29 @@ describe('OrganizarRelato', () => {
     expect(onAplicar).not.toHaveBeenCalled()
   })
 
+  it('descarta campos malformados da resposta em vez de quebrar a tela', async () => {
+    organizarRelato.mockResolvedValue({
+      ...PROPOSTA,
+      tipo: 'constructor',
+      resultado: 'inventado',
+      proximo_contato: 'amanhã',
+      tarefa_agendada_para: '2027-01-05',
+    })
+    render(<Casa onAplicar={vi.fn()} />)
+    fireEvent.click(botao())
+    await screen.findByText(/Proposta da IA/i)
+    expect(screen.getByText(PROPOSTA.resumo)).toBeTruthy()
+    expect(screen.queryByText('amanhã')).toBeNull()
+  })
+
+  it('resposta sem resumo vira aviso, sem proposta', async () => {
+    organizarRelato.mockResolvedValue({ tipo: 'ligacao' })
+    render(<Casa onAplicar={vi.fn()} />)
+    fireEvent.click(botao())
+    await screen.findByText(/resposta inválida/i)
+    expect(screen.queryByText(/Proposta da IA/i)).toBeNull()
+  })
+
   it('Aplicar entrega só os campos preenchidos e mantém o relato do usuário por padrão', async () => {
     organizarRelato.mockResolvedValue({ ...PROPOSTA, tipo: null, tarefa_titulo: null, tarefa_agendada_para: null })
     const onAplicar = vi.fn()

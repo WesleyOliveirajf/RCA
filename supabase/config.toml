@@ -29,3 +29,7 @@ enabled = true
 
 [storage]
 enabled = true
+
+# Assistente de IA: exige JWT de usuário (o withSupabase também valida; aqui fica explícito).
+[functions.ia]
+verify_jwt = true

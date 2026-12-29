@@ -10,7 +10,7 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const CNPJ = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g;
 const CPF = /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g;
 // DDI e DDD opcionais, 9º dígito opcional, 4 + 4 dígitos.
-const TELEFONE = /(?<![\d])(?:\+?55[\s.-]?)?(?:\(?\d{2}\)?[\s.-]?)?(?:9[\s.-]?)?\d{4}[\s.-]?\d{4}(?!\d)/g;
+const TELEFONE = /(?<![\d])(?:\+?55[\s.-]?)?(?:\(?\d{2}\)?[\s.-]?)?(?:9[\s.-]{0,3})?\d{4}[\s.-]{0,3}\d{4}(?!\d)/g;
 const MARCADOR = /\[(EMAIL|DOC|TEL|NOME)_\d+\]/g;
 
 class Marcadores {

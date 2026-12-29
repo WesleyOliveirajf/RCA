@@ -105,7 +105,7 @@ export default function SugestoesDoDia({ cards, onAbrir }) {
           )}
 
           {mostrados.map(({ item, card }, indice) => {
-            const canal = CANAIS[item.canal] ?? CANAIS.ligacao
+            const canal = Object.hasOwn(CANAIS, item.canal) ? CANAIS[item.canal] : CANAIS.ligacao
             const Icone = canal.Icone
             return (
               <div

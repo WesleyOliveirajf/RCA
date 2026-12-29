@@ -119,3 +119,8 @@ Deno.test("nomeEPartes de empresa dispensa palavras genéricas", () => {
   assertEquals(nomeEPartes("Malharia Exemplo Ltda", true), ["Malharia Exemplo Ltda", "Malharia", "Exemplo"]);
   assertEquals(nomeEPartes("Maria da Silva"), ["Maria da Silva", "Maria", "Silva"]);
 });
+
+Deno.test("telefone com espaços em volta do hífen", () => {
+  const r = ocultar("Ligue 3333 - 4444 ou (11) 98888 - 7777", []);
+  assertFalse(/\d{4}/.test(r.texto));
+});
