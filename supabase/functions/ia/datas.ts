@@ -88,3 +88,11 @@ export function normalizarHora(h: unknown): string | null {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(h.trim());
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
 }
+
+/**
+ * Instante em que o dia `iso` começa em São Paulo. O Brasil não adota horário de verão desde 2019,
+ * então o fuso é fixo em -03:00; se isso mudar, ajustar aqui.
+ */
+export function inicioDoDiaSP(iso: string): Date {
+  return new Date(`${iso}T00:00:00-03:00`);
+}

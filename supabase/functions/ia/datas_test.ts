@@ -4,6 +4,7 @@ import {
   dataValida,
   diaDaSemana,
   hojeSP,
+  inicioDoDiaSP,
   normalizarHora,
   resolverRetorno,
   somarDias,
@@ -83,4 +84,11 @@ Deno.test("normalizarHora", () => {
   assertEquals(normalizarHora("14h"), null);
   assertEquals(normalizarHora(null), null);
   assertFalse(normalizarHora("12:60") !== null);
+});
+
+Deno.test("início do dia em São Paulo", () => {
+  assertEquals(inicioDoDiaSP("2026-12-29").toISOString(), "2026-12-29T03:00:00.000Z");
+  // 23h de SP em 31/12 ainda pertence ao dia 31 (que começou às 03:00Z do próprio dia 31).
+  const agora = new Date("2027-01-01T02:00:00Z");
+  assertEquals(inicioDoDiaSP(hojeSP(agora)).toISOString(), "2026-12-31T03:00:00.000Z");
 });

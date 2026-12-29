@@ -3,17 +3,12 @@
 // A IA sugere, a pessoa decide: nunca move card, salva contato, cria tarefa ou envia mensagem.
 
 import { type ConfigIA, LIMITES, ordemModelos } from "./config.ts";
-import { hojeSP } from "./datas.ts";
+import { hojeSP, inicioDoDiaSP } from "./datas.ts";
 import { chamarGroq } from "./groq.ts";
 import { nomeEPartes, ocultar } from "./privacidade.ts";
-import {
-  montarMensagemUsuario,
-  PROMPT_SISTEMA,
-  SCHEMA_RELATO,
-  validarEntradaRelato,
-  validarRelato,
-} from "./relato.ts";
-import type { Repositorio } from "./uso.ts";
+import * as relato from "./relato.ts";
+import * as sugestoes from "./sugestoes.ts";
+import type { Repositorio, SugestoesGravadas } from "./uso.ts";
 
 const MENSAGENS = {
   entrada_invalida: "Pedido inválido. Confira os dados enviados (o relato deve ter de 10 a 2000 caracteres).",
@@ -46,6 +41,7 @@ export interface Opcoes {
 }
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+const MINUTO_MS = 60 * 1000;
 
 /** Trata um pedido já autenticado. */
 export async function tratar(req: Request, repo: Repositorio, opcoes: Opcoes): Promise<Response> {
@@ -60,15 +56,28 @@ export async function tratar(req: Request, repo: Repositorio, opcoes: Opcoes): P
       return erro("entrada_invalida");
     }
     acao = typeof (corpo as { acao?: unknown })?.acao === "string" ? (corpo as { acao: string }).acao : "desconhecida";
-    if (acao !== "organizar_relato") return erro("entrada_invalida");
 
-    const entrada = validarEntradaRelato(corpo);
-    if (!entrada.ok) return erro("entrada_invalida");
+    // Valida o corpo da rota antes de tocar no banco.
+    let entradaRelato: relato.EntradaRelato | null = null;
+    let atualizar = false;
+    if (acao === "organizar_relato") {
+      const v = relato.validarEntradaRelato(corpo);
+      if (!v.ok) return erro("entrada_invalida");
+      entradaRelato = v.entrada;
+    } else if (acao === "sugestoes") {
+      const a = (corpo as { atualizar?: unknown }).atualizar;
+      if (a !== undefined && typeof a !== "boolean") return erro("entrada_invalida");
+      atualizar = a === true;
+    } else {
+      return erro("entrada_invalida");
+    }
 
     if (!(await repo.usuarioAtivo())) return erro("acesso_negado");
     if (!(await repo.iaHabilitada())) return erro("ia_desligada");
 
-    return await organizarRelato(entrada.entrada, repo, opcoes);
+    return entradaRelato !== null
+      ? await organizarRelato(entradaRelato, repo, opcoes)
+      : await sugerir(atualizar, repo, opcoes);
   } catch (e) {
     // Nunca registrar corpo, relato ou resposta do provedor: só o nome do erro e a ação.
     console.error("ia: erro inesperado", acao, e instanceof Error ? e.name : "desconhecido");
@@ -76,8 +85,12 @@ export async function tratar(req: Request, repo: Repositorio, opcoes: Opcoes): P
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// F2: organizar relato
+// ---------------------------------------------------------------------------------------------
+
 async function organizarRelato(
-  entrada: { card_id: string; relato: string; nome_contato: string | null },
+  entrada: relato.EntradaRelato,
   repo: Repositorio,
   { config, fetchFn, agora = new Date() }: Opcoes,
 ): Promise<Response> {
@@ -90,10 +103,7 @@ async function organizarRelato(
   }
   if (config.groqApiKey === null) return erro("ia_indisponivel");
 
-  // Pula o modelo cuja cota diária (todos os usuários somados) acabou.
-  const candidatos = ordemModelos(config, "relato");
-  const usos = await Promise.all(candidatos.map((m) => repo.contarUsoModelo(m, desde)));
-  const modelos = candidatos.filter((_, i) => usos[i] < LIMITES.porModelo24h);
+  const modelos = await modelosComCota("relato", config, repo, desde);
   if (modelos.length === 0) return erro("ia_indisponivel");
 
   const { razao_social, nome_fantasia, nome_contato } = card.cliente;
@@ -110,24 +120,145 @@ async function organizarRelato(
     apiKey: config.groqApiKey,
     modelos,
     mensagens: [
-      { role: "system", content: PROMPT_SISTEMA },
-      { role: "user", content: montarMensagemUsuario(hoje, texto) },
+      { role: "system", content: relato.PROMPT_SISTEMA },
+      { role: "user", content: relato.montarMensagemUsuario(hoje, texto) },
     ],
     schemaNome: "relato",
-    schema: SCHEMA_RELATO,
+    schema: relato.SCHEMA_RELATO,
     maxTokens: LIMITES.maxTokensRelato,
-    validar: (dados) => validarRelato(dados, mapa, hoje),
+    validar: (dados) => relato.validarRelato(dados, mapa, hoje),
     fetchFn,
   });
 
-  try {
-    await repo.registrarUso("organizar_relato", resultado.tentativas);
-  } catch (e) {
-    // Falha ao registrar consumo não pode derrubar uma resposta que já existe.
-    console.error("ia: falha ao registrar uso", e instanceof Error ? e.name : "desconhecido");
-  }
+  await registrarUso(repo, "organizar_relato", resultado.tentativas);
 
   if (!resultado.ok) return erro("ia_indisponivel");
   return Response.json(resultado.dados);
 }
 
+// ---------------------------------------------------------------------------------------------
+// F1: sugestões do dia
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Cache do dia, cotas e IA com queda para regras. Falha ou cota esgotada da IA NÃO é erro:
+ * responde 200 com origem "regras". Só falhas do banco viram ia_indisponivel (o front usa a RPC direto).
+ */
+async function sugerir(
+  atualizar: boolean,
+  repo: Repositorio,
+  { config, fetchFn, agora = new Date() }: Opcoes,
+): Promise<Response> {
+  const dia = hojeSP(agora);
+  const inicioDia = inicioDoDiaSP(dia);
+
+  const cache = await repo.lerSugestoesDoDia(dia);
+  // Resultado de regras não fica para sempre: depois de 1 hora tenta a IA de novo.
+  const cacheValido = cache !== null &&
+    (cache.origem === "ia" || agora.getTime() - new Date(cache.created_at).getTime() < LIMITES.cacheRegrasMinutos * MINUTO_MS);
+  if (cache !== null && cacheValido && !atualizar) return await responderDoCache(cache, repo, inicioDia);
+
+  // Só contam as gerações bem-sucedidas: o objetivo é limitar atualizações, não punir falhas.
+  const geracoes = await repo.contarUsoUsuario("sugestoes", inicioDia, true);
+  const podeUsarIA = geracoes < LIMITES.sugestoesGeracoesPorDia + LIMITES.sugestoesAtualizacoesPorDia;
+  if (cache !== null && atualizar && !podeUsarIA) return await responderDoCache(cache, repo, inicioDia);
+
+  const excluir = await repo.clientesSugeridosAOutros(dia);
+  const candidatos = await repo.buscarCandidatos(LIMITES.candidatos, excluir);
+  if (candidatos.length === 0) return Response.json({ origem: "regras", gerado_em: agora.toISOString(), itens: [] });
+
+  let origem: "ia" | "regras" = "regras";
+  let modelo: string | null = null;
+  let doIa: sugestoes.ItemSugestao[] | null = null;
+
+  if (podeUsarIA && config.groqApiKey !== null) {
+    const modelos = await modelosComCota("sugestoes", config, repo, new Date(agora.getTime() - DIA_MS));
+    if (modelos.length > 0) {
+      const resultado = await chamarGroq({
+        baseUrl: config.baseUrl,
+        apiKey: config.groqApiKey,
+        modelos,
+        mensagens: [
+          { role: "system", content: sugestoes.PROMPT_SISTEMA },
+          { role: "user", content: sugestoes.montarMensagemUsuario(candidatos) },
+        ],
+        schemaNome: "sugestoes",
+        schema: sugestoes.SCHEMA_SUGESTOES,
+        maxTokens: LIMITES.maxTokensSugestoes,
+        validar: (dados) => sugestoes.validarSugestoes(dados, candidatos),
+        fetchFn,
+      });
+      await registrarUso(repo, "sugestoes", resultado.tentativas);
+      if (resultado.ok) {
+        origem = "ia";
+        modelo = resultado.modelo;
+        doIa = resultado.dados;
+      }
+    }
+  }
+
+  const itens = sugestoes.consolidar(candidatos, doIa);
+  try {
+    await repo.salvarSugestoes(dia, { origem, modelo, itens }, agora);
+  } catch (e) {
+    // Sem cache a resposta continua valida; só a próxima abertura recalcula.
+    console.error("ia: falha ao gravar sugestoes", e instanceof Error ? e.name : "desconhecido");
+  }
+  // Candidatos já excluem quem foi contatado hoje, então nada aqui está "feito".
+  return Response.json(montarResposta(origem, agora.toISOString(), itens, new Set()));
+}
+
+async function responderDoCache(cache: SugestoesGravadas, repo: Repositorio, inicioDia: Date): Promise<Response> {
+  // `feito` é calculado a cada leitura, a partir dos contatos de hoje.
+  const contatados = await repo.clientesContatadosDesde(cache.itens.map((i) => i.cliente_id), inicioDia);
+  return Response.json(montarResposta(cache.origem, cache.created_at, cache.itens, contatados));
+}
+
+/** A resposta nunca leva nome nem telefone, nem cliente_id: a tela já tem os cards carregados. */
+function montarResposta(
+  origem: "ia" | "regras",
+  geradoEm: string,
+  itens: sugestoes.ItemSugestao[],
+  contatados: Set<string>,
+) {
+  return {
+    origem,
+    gerado_em: geradoEm,
+    itens: itens.map((i) => ({
+      card_id: i.card_id,
+      acao: i.acao,
+      canal: i.canal,
+      motivo: i.motivo,
+      feito: contatados.has(i.cliente_id),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Apoio
+// ---------------------------------------------------------------------------------------------
+
+/** Modelos na ordem da função, sem os que já esgotaram a cota diária (todos os usuários somados). */
+async function modelosComCota(
+  funcao: "sugestoes" | "relato",
+  config: ConfigIA,
+  repo: Repositorio,
+  desde: Date,
+): Promise<string[]> {
+  const candidatos = ordemModelos(config, funcao);
+  const usos = await Promise.all(candidatos.map((m) => repo.contarUsoModelo(m, desde)));
+  return candidatos.filter((_, i) => usos[i] < LIMITES.porModelo24h);
+}
+
+async function registrarUso(
+  repo: Repositorio,
+  funcao: "sugestoes" | "organizar_relato",
+  tentativas: Parameters<Repositorio["registrarUso"]>[1],
+): Promise<void> {
+  try {
+    await repo.registrarUso(funcao, tentativas);
+  } catch (e) {
+    // Falha ao registrar consumo não pode derrubar uma resposta que já existe.
+    console.error("ia: falha ao registrar uso", e instanceof Error ? e.name : "desconhecido");
+  }
+}

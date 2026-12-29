@@ -26,7 +26,7 @@ export const PROMPT_SISTEMA = `Você organiza relatos de contato escritos por ve
 Extraia apenas o que está escrito. Se algo não foi dito, use null. Não deduza interesse.
 
 - "resumo": reescreva com clareza em até 400 caracteres, sem acrescentar fatos.
-- "tipo": o canal usado, se estiver claro.
+- "tipo": o canal usado, somente se o relato disser (ligou, whatsapp, e-mail, visita). Se não disser, null.
 - "resultado":
   sem_resposta = ninguém atendeu ou respondeu
   sem_sucesso = houve contato, mas não com a pessoa certa ou sem avanço
@@ -37,7 +37,9 @@ Extraia apenas o que está escrito. Se algo não foi dito, use null. Não deduza
   reclamacao = reclamou
   outro = nenhum dos anteriores
 - "retorno_data": AAAA-MM-DD, quando citar dia da semana ou data. Consulte o calendário fornecido.
+  Se o dia da semana citado for o de hoje e o relato não disser "hoje", use a próxima ocorrência depois de hoje.
 - "retorno_em_dias": número inteiro, quando disser "em 30 dias", "mês que vem" (30), "semana que vem" (7).
+  Vale só para um novo contato combinado; prazo de entrega, pagamento ou validade não é retorno.
 - "retorno_hora": HH:MM, só se o horário foi dito.
 - "tarefa_titulo": próxima ação em até 80 caracteres, só se houver retorno ou pendência.
 

@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Tentativa } from "./groq.ts";
+import type { Candidato, ItemSugestao } from "./sugestoes.ts";
 
 export type Funcao = "sugestoes" | "organizar_relato";
 
@@ -20,6 +21,14 @@ export interface CardVisivel {
   cliente: ClienteDoCard;
 }
 
+/** Linha de ia_sugestoes: o que foi sugerido a este usuário num dia. */
+export interface SugestoesGravadas {
+  origem: "ia" | "regras";
+  modelo: string | null;
+  itens: ItemSugestao[];
+  created_at: string;
+}
+
 /** Tudo o que a Edge Function precisa do banco, em uma interface fácil de trocar nos testes. */
 export interface Repositorio {
   /** false se o usuário não existe em `usuarios` ou está inativo. */
@@ -27,9 +36,20 @@ export interface Repositorio {
   iaHabilitada(): Promise<boolean>;
   /** null se o card não existe OU o RLS não deixa o usuário vê-lo (mesma resposta nos dois casos). */
   buscarCard(cardId: string): Promise<CardVisivel | null>;
-  contarUsoUsuario(funcao: Funcao, desde: Date): Promise<number>;
+  /** `somenteSucesso`: conta só as chamadas bem-sucedidas (F1 limita atualizações, não pune falhas). */
+  contarUsoUsuario(funcao: Funcao, desde: Date, somenteSucesso?: boolean): Promise<number>;
   contarUsoModelo(modelo: string, desde: Date): Promise<number>;
   registrarUso(funcao: Funcao, tentativas: Tentativa[]): Promise<void>;
+
+  // --- F1: sugestões do dia ---
+  lerSugestoesDoDia(dia: string): Promise<SugestoesGravadas | null>;
+  salvarSugestoes(dia: string, s: Omit<SugestoesGravadas, "created_at">, geradoEm: Date): Promise<void>;
+  /** cliente_id já sugeridos hoje a OUTROS usuários, para dois vendedores não ligarem para o mesmo cliente. */
+  clientesSugeridosAOutros(dia: string): Promise<string[]>;
+  /** fn_ia_candidatos com o JWT do usuário: o RLS decide o que ele pode ver. */
+  buscarCandidatos(limite: number, excluir: string[]): Promise<Candidato[]>;
+  /** Clientes (entre os informados) que já tiveram contato registrado desde `desde`. */
+  clientesContatadosDesde(clienteIds: string[], desde: Date): Promise<Set<string>>;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -78,9 +98,11 @@ export function criarRepositorio(supabase: Cliente, admin: Cliente, usuarioId: s
       };
     },
 
-    async contarUsoUsuario(funcao, desde) {
-      const { count, error } = await admin.from("ia_uso").select("id", { count: "exact", head: true })
+    async contarUsoUsuario(funcao, desde, somenteSucesso = false) {
+      let consulta = admin.from("ia_uso").select("id", { count: "exact", head: true })
         .eq("usuario_id", usuarioId).eq("funcao", funcao).gte("created_at", desde.toISOString());
+      if (somenteSucesso) consulta = consulta.eq("status", "sucesso");
+      const { count, error } = await consulta;
       if (error) falhou("ia_uso");
       return count ?? 0;
     },
@@ -106,6 +128,57 @@ export function criarRepositorio(supabase: Cliente, admin: Cliente, usuarioId: s
       }));
       const { error } = await admin.from("ia_uso").insert(linhas);
       if (error) falhou("ia_uso");
+    },
+
+    async lerSugestoesDoDia(dia) {
+      const { data, error } = await admin.from("ia_sugestoes").select("origem, modelo, itens, created_at")
+        .eq("usuario_id", usuarioId).eq("dia", dia).maybeSingle();
+      if (error) falhou("ia_sugestoes");
+      if (data === null || !Array.isArray(data.itens)) return null;
+      return { origem: data.origem, modelo: data.modelo ?? null, itens: data.itens, created_at: data.created_at };
+    },
+
+    async salvarSugestoes(dia, s, geradoEm) {
+      // Só ids e textos curtos das sugestões; nunca prompt nem resposta bruta do provedor.
+      const { error } = await admin.from("ia_sugestoes").upsert(
+        {
+          usuario_id: usuarioId,
+          dia,
+          origem: s.origem,
+          modelo: s.modelo,
+          itens: s.itens,
+          created_at: geradoEm.toISOString(),
+        },
+        { onConflict: "usuario_id,dia" },
+      );
+      if (error) falhou("ia_sugestoes");
+    },
+
+    async clientesSugeridosAOutros(dia) {
+      const { data, error } = await admin.from("ia_sugestoes").select("itens")
+        .eq("dia", dia).neq("usuario_id", usuarioId);
+      if (error) falhou("ia_sugestoes");
+      const ids = new Set<string>();
+      for (const linha of data ?? []) {
+        for (const item of Array.isArray(linha.itens) ? linha.itens : []) {
+          if (typeof item?.cliente_id === "string") ids.add(item.cliente_id);
+        }
+      }
+      return [...ids];
+    },
+
+    async buscarCandidatos(limite, excluir) {
+      const { data, error } = await supabase.rpc("fn_ia_candidatos", { p_limite: limite, p_excluir: excluir });
+      if (error) falhou("fn_ia_candidatos");
+      return (data ?? []) as Candidato[];
+    },
+
+    async clientesContatadosDesde(clienteIds, desde) {
+      if (clienteIds.length === 0) return new Set();
+      const { data, error } = await supabase.from("contatos").select("cliente_id")
+        .in("cliente_id", clienteIds).neq("tipo", "sistema").gte("data_contato", desde.toISOString());
+      if (error) falhou("contatos");
+      return new Set((data ?? []).map((l: { cliente_id: string }) => l.cliente_id));
     },
   };
 }
