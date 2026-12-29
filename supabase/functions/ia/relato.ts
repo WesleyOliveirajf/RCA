@@ -3,7 +3,7 @@
 
 import { LIMITES } from "./config.ts";
 import { calendario, diaDaSemana, normalizarHora, resolverRetorno } from "./datas.ts";
-import { type MapaMarcadores, restaurar, temMarcadorDesconhecido } from "./privacidade.ts";
+import { cortar, type MapaMarcadores, restaurar, temMarcadorDesconhecido } from "./privacidade.ts";
 
 export const TIPOS = ["ligacao", "whatsapp", "email", "visita", "pos_venda"] as const;
 export const RESULTADOS = [
@@ -120,7 +120,7 @@ export interface PropostaRelato {
 
 function texto(v: unknown, max: number): string | null {
   if (typeof v !== "string") return null;
-  const t = v.trim().slice(0, max).trim();
+  const t = cortar(v, max);
   return t.length > 0 ? t : null;
 }
 

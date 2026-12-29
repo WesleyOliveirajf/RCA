@@ -199,7 +199,7 @@ CREATE POLICY "ia_uso_select_admin" ON public.ia_uso
   FOR SELECT TO authenticated USING (public.fn_eh_admin());
 
 INSERT INTO public.configuracoes (chave, valor, descricao)
-VALUES ('ia_habilitada', 'true', 'Liga/desliga o assistente de IA')
+VALUES ('ia_habilitada', 'false'::jsonb, 'Liga/desliga o assistente de IA (nasce desligado)')
 ON CONFLICT (chave) DO NOTHING;
 
 -- SECURITY INVOKER: o RLS do usuário decide o que é visível
@@ -362,8 +362,8 @@ Em F1, falha ou cota esgotada **não** é erro: responde 200 com `origem: "regra
 
 | Limite | Valor | Ao atingir |
 |--------|-------|------------|
-| F1 por usuário/dia | 1 geração + 2 atualizações manuais | Devolve o cache |
-| F2 por usuário/24 h | 15 | 429 `limite_usuario` |
+| F1 por usuário/dia | 1 geração + 2 atualizações manuais (só sucessos) e teto de 6 tentativas contando falhas | Devolve o cache |
+| F2 por usuário/24 h | 15 tentativas (um pedido com modelo reserva gasta 2) | 429 `limite_usuario` |
 | Por modelo/24 h, todos somados | 90 | Pula para o outro modelo |
 
 - Contar em `ia_uso`. Cada tentativa HTTP ao Groq gera uma linha, inclusive as que falham.
@@ -675,6 +675,14 @@ npx supabase secrets set GROQ_API_KEY=...
 **Feito pelo agente, com autorização:** aplicar a migration → `npx supabase functions deploy ia` → testar com um vendedor e um gestor → publicar o frontend.
 
 Se o login do sistema funcionar mas a função responder `401 INVALID_JWT`, o projeto pode ainda usar chaves JWT antigas (HS256), que a plataforma recusa nas funções. Avisar o responsável; **não** desativar `verify_jwt`.
+
+**Ligar (a migration cria o assistente desligado, ligue após ZDR e avaliação do F2):**
+
+```sql
+UPDATE public.configuracoes SET valor = 'true'::jsonb WHERE chave = 'ia_habilitada';
+```
+
+**Retenção:** a função apaga `ia_sugestoes` com mais de 7 dias e `ia_uso` com mais de 90 dias a cada geração do F1.
 
 **Desligar sem deploy:**
 

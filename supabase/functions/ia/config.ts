@@ -6,9 +6,11 @@ export const LIMITES = {
   sugestoesGeracoesPorDia: 1,
   /** F1: atualizações manuais por usuário por dia. */
   sugestoesAtualizacoesPorDia: 2,
-  /** F2: chamadas por usuário em 24 horas. */
+  /** F1: teto de tentativas (qualquer status, inclusive falhas) por usuário por dia, para falhas não esgotarem a cota dos outros. */
+  sugestoesTentativasPorDia: 6,
+  /** F2: tentativas HTTP por usuário em 24 horas (um pedido que cai no modelo alternativo gasta 2). */
   relatoPorUsuario24h: 15,
-  /** Chamadas por modelo em 24 horas, todos os usuários somados. */
+  /** Tentativas por modelo em 24 horas, todos os usuários somados. */
   porModelo24h: 90,
   /** Tentativas HTTP por pedido: modelo principal e alternativo. */
   tentativasMax: 2,
@@ -18,6 +20,9 @@ export const LIMITES = {
   maxTokensRelato: 1200,
   /** Resultado "regras" no cache é regenerado depois deste tempo. */
   cacheRegrasMinutos: 60,
+  /** Retenção: ia_sugestoes em dias e ia_uso em dias. */
+  retencaoSugestoesDias: 7,
+  retencaoUsoDias: 90,
   relatoMinimo: 10,
   relatoMaximo: 2000,
   candidatos: 15,

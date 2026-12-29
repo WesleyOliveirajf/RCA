@@ -88,7 +88,6 @@ Deno.test("401 não tenta o segundo modelo", async () => {
   };
   const r = await chamarGroq(pedido(f));
   assertFalse(r.ok);
-  if (!r.ok) assertEquals(r.motivo, "nao_autorizado");
   assertEquals(chamadas, 1);
   assertEquals(r.tentativas.length, 1);
   assertEquals(r.tentativas[0].status, "erro");
@@ -147,7 +146,6 @@ Deno.test("as duas tentativas falham: no máximo duas chamadas", async () => {
   };
   const r = await chamarGroq(pedido(f, { modelos: ["a", "b", "c"] }));
   assertFalse(r.ok);
-  if (!r.ok) assertEquals(r.motivo, "falhou");
   assertEquals(chamadas, 2);
 });
 
@@ -159,7 +157,6 @@ Deno.test("sem modelos disponíveis não chama a rede", async () => {
   };
   const r = await chamarGroq(pedido(f, { modelos: [] }));
   assertFalse(r.ok);
-  if (!r.ok) assertEquals(r.motivo, "sem_modelo");
   assertEquals(chamadas, 0);
 });
 

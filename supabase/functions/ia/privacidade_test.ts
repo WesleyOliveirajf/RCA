@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from "@std/assert";
-import { nomeEPartes, ocultar, restaurar, temMarcadorDesconhecido } from "./privacidade.ts";
+import { cortar, nomeEPartes, ocultar, restaurar, temMarcadorDesconhecido } from "./privacidade.ts";
 
 Deno.test("CNPJ com e sem máscara", () => {
   const r = ocultar("CNPJ 12.345.678/0001-95 e 12345678000195", []);
@@ -107,4 +107,15 @@ Deno.test("nomeEPartes separa primeiro nome e sobrenome", () => {
   assertEquals(nomeEPartes("Maria da Silva"), ["Maria da Silva", "Maria", "Silva"]);
   assertEquals(nomeEPartes(null), []);
   assertEquals(nomeEPartes("  "), []);
+});
+
+Deno.test("cortar não deixa um marcador pela metade no fim", () => {
+  assertEquals(cortar("Falei com [NOME_1]", 14), "Falei com");
+  assertEquals(cortar("Falei com [NOME_1]", 18), "Falei com [NOME_1]");
+  assertEquals(cortar("  Oi  ", 10), "Oi");
+});
+
+Deno.test("nomeEPartes de empresa dispensa palavras genéricas", () => {
+  assertEquals(nomeEPartes("Malharia Exemplo Ltda", true), ["Malharia Exemplo Ltda", "Malharia", "Exemplo"]);
+  assertEquals(nomeEPartes("Maria da Silva"), ["Maria da Silva", "Maria", "Silva"]);
 });

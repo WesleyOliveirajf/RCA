@@ -161,6 +161,11 @@ export default function SugestoesDoDia({ cards, onAbrir }) {
                 : 'Ordenado por regras do sistema (IA indisponível no momento)'}
             </p>
           )}
+          <p className="text-[11px] text-slate-400">
+            {dados?.origem === 'ia'
+              ? 'Um resumo dos dados comerciais (sem nome, telefone, e-mail ou CNPJ) foi enviado a um serviço externo de IA.'
+              : 'Esta lista usa só regras do sistema; nenhum dado foi enviado a serviço externo.'}
+          </p>
         </div>
       )}
     </section>

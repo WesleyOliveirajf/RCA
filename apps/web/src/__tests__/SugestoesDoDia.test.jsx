@@ -70,6 +70,7 @@ describe('SugestoesDoDia', () => {
     expect(screen.queryByText('Cliente 4')).toBeNull()
     expect(screen.getByText('Motivo 1')).toBeTruthy()
     expect(screen.getByText(/Gerado por IA às .*Confira antes de agir/)).toBeTruthy()
+    expect(screen.getByText(/enviado a um serviço externo de IA/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver todas (5)' }))
     expect(screen.getByText('Cliente 5')).toBeTruthy()
@@ -92,6 +93,7 @@ describe('SugestoesDoDia', () => {
     render(<SugestoesDoDia cards={cards} onAbrir={vi.fn()} />)
     expect(await screen.findByText(/Ordenado por regras do sistema \(IA indisponível no momento\)/)).toBeTruthy()
     expect(screen.queryByText(/Gerado por IA/)).toBeNull()
+    expect(screen.getByText(/nenhum dado foi enviado a serviço externo/)).toBeTruthy()
   })
 
   it('lista vazia: mensagem de nenhum contato prioritário', async () => {

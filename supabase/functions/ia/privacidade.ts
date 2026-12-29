@@ -123,10 +123,25 @@ export function temMarcadorDesconhecido(texto: string, mapa: MapaMarcadores): bo
   return (texto.match(MARCADOR) ?? []).some((marcador) => !(marcador in mapa));
 }
 
-/** "Maria da Silva" -> ["Maria da Silva", "Maria", "Silva"]: a pessoa costuma ser citada só pelo primeiro nome. */
-export function nomeEPartes(nome: string | null | undefined): string[] {
+/** Corta em `max` sem deixar um marcador pela metade ("[NOM") no fim, que não seria restaurado. */
+export function cortar(texto: string, max: number): string {
+  return texto.trim().slice(0, max).replace(/\[[A-Z]*(?:_\d*)?$/, "").trim();
+}
+
+// Palavras comuns em razão social: ocultá-las estragaria o texto sem proteger ninguém.
+const GENERICAS_EMPRESA = new Set([
+  "ltda", "eireli", "epp", "sociedade", "empresa", "comercio", "industria", "servicos", "distribuidora",
+  "confeccoes", "grupo", "cia", "companhia", "brasil", "textil", "representacoes",
+]);
+
+/**
+ * "Maria da Silva" -> ["Maria da Silva", "Maria", "Silva"]: a pessoa costuma ser citada só pelo primeiro nome.
+ * Com `empresa`, as partes também vão (o vendedor escreve "Malharia" ou "Exemplo"), menos palavras genéricas.
+ */
+export function nomeEPartes(nome: string | null | undefined, empresa = false): string[] {
   const limpo = nome?.trim();
   if (!limpo) return [];
-  const partes = limpo.split(/\s+/).filter((p) => letras(p) >= 3);
+  const partes = limpo.split(/\s+/).filter((p) => letras(p) >= 3)
+    .filter((p) => !empresa || !GENERICAS_EMPRESA.has(normalizar(p)));
   return [limpo, ...partes];
 }

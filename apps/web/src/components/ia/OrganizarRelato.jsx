@@ -2,29 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Loader2, Check, X } from 'lucide-react'
 import { isDemoMode } from '@/lib/supabase'
 import { organizarRelato } from '@/lib/ia'
+import { TIPO_LABELS, RESULTADO_LABELS } from '@/lib/contato'
 
 const RELATO_MIN = 10
 const RELATO_MAX = 2000
-
-// Rótulos iguais aos de CardDetail (TIPO_OPTIONS e RESULTADO_OPTIONS).
-const TIPO_LABELS = {
-  ligacao: 'Ligação',
-  whatsapp: 'WhatsApp',
-  email: 'E-mail',
-  visita: 'Visita',
-  pos_venda: 'Pós-venda',
-}
-
-const RESULTADO_LABELS = {
-  sem_resposta: 'Sem resposta',
-  sem_sucesso: 'Sem Sucesso',
-  interessado: 'Interessado',
-  sem_interesse: 'Sem interesse',
-  agendar_retorno: 'Agendar retorno',
-  pedido_realizado: 'Pedido realizado',
-  reclamacao: 'Reclamação',
-  outro: 'Outro',
-}
 
 /** AAAA-MM-DD -> DD/MM/AAAA, sem passar por Date (evita deslocar o dia por fuso). */
 function formatarData(iso) {

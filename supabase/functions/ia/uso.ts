@@ -50,6 +50,8 @@ export interface Repositorio {
   buscarCandidatos(limite: number, excluir: string[]): Promise<Candidato[]>;
   /** Clientes (entre os informados) que já tiveram contato registrado desde `desde`. */
   clientesContatadosDesde(clienteIds: string[], desde: Date): Promise<Set<string>>;
+  /** Retenção: apaga sugestões anteriores a `diaCorte` (AAAA-MM-DD) e consumo anterior a `usoCorte`. */
+  purgarAntigos(diaCorte: string, usoCorte: Date): Promise<void>;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -171,6 +173,13 @@ export function criarRepositorio(supabase: Cliente, admin: Cliente, usuarioId: s
       const { data, error } = await supabase.rpc("fn_ia_candidatos", { p_limite: limite, p_excluir: excluir });
       if (error) falhou("fn_ia_candidatos");
       return (data ?? []) as Candidato[];
+    },
+
+    async purgarAntigos(diaCorte, usoCorte) {
+      const a = await admin.from("ia_sugestoes").delete().lt("dia", diaCorte);
+      if (a.error) falhou("ia_sugestoes");
+      const b = await admin.from("ia_uso").delete().lt("created_at", usoCorte.toISOString());
+      if (b.error) falhou("ia_uso");
     },
 
     async clientesContatadosDesde(clienteIds, desde) {

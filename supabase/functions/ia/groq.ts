@@ -37,12 +37,7 @@ export interface PedidoGroq<T> {
 
 export type ResultadoGroq<T> =
   | { ok: true; modelo: string; dados: T; tentativas: Tentativa[] }
-  | {
-    ok: false;
-    /** nao_autorizado: chave errada (401), sem segunda tentativa. */
-    motivo: "nao_autorizado" | "falhou" | "sem_modelo";
-    tentativas: Tentativa[];
-  };
+  | { ok: false; tentativas: Tentativa[] };
 
 interface RespostaChat {
   choices?: { finish_reason?: string; message?: { content?: unknown } }[];
@@ -124,7 +119,7 @@ async function tentar<T>(
 /** No máximo duas tentativas (principal e alternativo), sem espera e sem laço de repetição. */
 export async function chamarGroq<T>(p: PedidoGroq<T>): Promise<ResultadoGroq<T>> {
   const modelos = p.modelos.slice(0, LIMITES.tentativasMax);
-  if (modelos.length === 0) return { ok: false, motivo: "sem_modelo", tentativas: [] };
+  if (modelos.length === 0) return { ok: false, tentativas: [] };
 
   const tentativas: Tentativa[] = [];
   for (const modelo of modelos) {
@@ -132,7 +127,7 @@ export async function chamarGroq<T>(p: PedidoGroq<T>): Promise<ResultadoGroq<T>>
     tentativas.push(r.tentativa);
     if (r.dados !== undefined) return { ok: true, modelo, dados: r.dados, tentativas };
     // 401: a chave está errada, o segundo modelo falharia do mesmo jeito.
-    if (r.naoAutorizado) return { ok: false, motivo: "nao_autorizado", tentativas };
+    if (r.naoAutorizado) return { ok: false, tentativas };
   }
-  return { ok: false, motivo: "falhou", tentativas };
+  return { ok: false, tentativas };
 }
