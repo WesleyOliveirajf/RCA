@@ -33,7 +33,8 @@ class DashboardService:
             if not bucket:
                 continue
             bucket["total"] += 1
-            bucket["valor_historico_total"] += float(row.get("clientes", {}).get("valor_historico") or 0)
+            cliente = row.get("clientes") or {}
+            bucket["valor_historico_total"] += float(cliente.get("valor_historico") or 0)
             bucket["_scores"].append(row.get("score") or 0)
 
         etapas = []
@@ -49,6 +50,7 @@ class DashboardService:
                     "score_medio": round(sum(bucket["_scores"]) / len(bucket["_scores"]))
                     if bucket["_scores"]
                     else 0,
+                    "tempo_medio_dias": 0.0,
                 }
             )
 

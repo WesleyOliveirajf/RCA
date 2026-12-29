@@ -1,4 +1,5 @@
 from typing import Literal
+
 Perfil = Literal["vendedor", "supervisor", "admin", "superadmin"]
 
 ETAPAS_FUNIL_ABERTO = frozenset({"inativos", "primeiro_contato", "em_analise", "lead_qualificado"})
@@ -25,7 +26,7 @@ def pode_ver_card(
     user_id: str,
     etapa: str | None = None,
 ) -> bool:
-    return True
+    return _eh_gestor(perfil) or responsavel_id == user_id or etapa in ETAPAS_FUNIL_ABERTO
 
 
 def pode_excluir_card(
@@ -34,7 +35,7 @@ def pode_excluir_card(
     user_id: str,
     etapa: str | None = None,
 ) -> bool:
-    return True
+    return _eh_gestor(perfil)
 
 
 def pode_acessar_cliente(
@@ -42,7 +43,10 @@ def pode_acessar_cliente(
     user_id: str,
     cards: list[dict],
 ) -> bool:
-    return True
+    return _eh_gestor(perfil) or any(
+        card.get("responsavel_id") == user_id or card.get("etapa") in ETAPAS_FUNIL_ABERTO
+        for card in cards
+    )
 
 
 def pode_mover_para_etapa(
@@ -51,7 +55,7 @@ def pode_mover_para_etapa(
     user_id: str,
     etapa_destino: str,
 ) -> bool:
-    return True
+    return _eh_gestor(perfil) or responsavel_id == user_id or etapa_destino in ETAPAS_FUNIL_ABERTO
 
 
 def pode_interagir_com_card(
@@ -60,7 +64,7 @@ def pode_interagir_com_card(
     user_id: str,
     etapa_atual: str | None,
 ) -> bool:
-    return True
+    return _eh_gestor(perfil) or responsavel_id == user_id or etapa_atual in ETAPAS_FUNIL_ABERTO
 
 
 def precisa_liberacao_para_mover(
@@ -68,7 +72,7 @@ def precisa_liberacao_para_mover(
     etapa_destino: str,
     liberado: bool | None,
 ) -> bool:
-    return False
+    return etapa_atual == "lead_qualificado" and etapa_destino == "negociacao" and not liberado
 
 
 def pode_mover_card(
@@ -79,4 +83,8 @@ def pode_mover_card(
     etapa_destino: str,
     liberado: bool | None = None,
 ) -> bool:
-    return True
+    return (
+        pode_interagir_com_card(perfil, responsavel_id, user_id, etapa_atual)
+        and pode_mover_para_etapa(perfil, responsavel_id, user_id, etapa_destino)
+        and not precisa_liberacao_para_mover(etapa_atual, etapa_destino, liberado)
+    )

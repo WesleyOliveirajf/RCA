@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class AvaliacaoLead(BaseModel):
-    aprovado: bool = True
+    aprovado: bool = False
     score_interesse: int | None = Field(default=None, ge=1, le=5)
     score_volume: int | None = Field(default=None, ge=1, le=5)
     score_prazo: int | None = Field(default=None, ge=1, le=5)

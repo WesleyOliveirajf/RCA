@@ -33,8 +33,14 @@ class PipelineRepository:
         return result.data or []
 
     def buscar_por_id(self, card_id: str) -> dict | None:
-        result = self._db.table("pipeline_cards").select("*").eq("id", card_id).maybe_single().execute()
-        return result.data
+        result = (
+            self._db.table("pipeline_cards")
+            .select("*")
+            .eq("id", card_id)
+            .maybe_single()
+            .execute()
+        )
+        return result.data if result else None
 
     def listar_por_cliente(self, cliente_id: str) -> list[dict]:
         result = (
@@ -65,7 +71,7 @@ class PipelineRepository:
             .maybe_single()
             .execute()
         )
-        return result.data
+        return result.data if result else None
 
     def criar(self, dados: dict) -> dict:
         result = self._db.table("pipeline_cards").insert(dados).execute()
@@ -97,7 +103,13 @@ class PipelineRepository:
     def remover(self, card_id: str) -> None:
         self._db.table("pipeline_cards").delete().eq("id", card_id).execute()
 
-    def registrar_atividade(self, card_id: str, usuario_id: str, acao: str, detalhes: dict | None = None) -> None:
+    def registrar_atividade(
+        self,
+        card_id: str,
+        usuario_id: str,
+        acao: str,
+        detalhes: dict | None = None,
+    ) -> None:
         self._db.table("atividades").insert(
             {
                 "card_id": card_id,

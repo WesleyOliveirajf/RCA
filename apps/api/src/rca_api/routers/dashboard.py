@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from rca_api.dependencies import SupervisorDep, get_supabase_client
+from rca_api.dependencies import SupervisorDep
 from rca_api.schemas.dashboard import FunilResumo
 from rca_api.services.dashboard_service import DashboardService
 

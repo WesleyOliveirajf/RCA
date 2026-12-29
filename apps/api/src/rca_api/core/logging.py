@@ -11,7 +11,11 @@ def setup_logging() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] request_id=%(request_id)s %(name)s: %(message)s",
         stream=sys.stdout,
+        force=True,
     )
+    root = logging.getLogger()
+    for handler in root.handlers:
+        handler.addFilter(RequestIdFilter())
 
 
 class RequestIdFilter(logging.Filter):
