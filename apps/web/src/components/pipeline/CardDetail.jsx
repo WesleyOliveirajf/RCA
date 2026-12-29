@@ -15,7 +15,6 @@ import {
   Loader2,
   Send,
   CheckCircle2,
-  Building2,
   UserCheck,
   FileCheck,
   Briefcase,
@@ -27,6 +26,7 @@ import { useHistoricoCliente } from '@/hooks/useClientes'
 import { useAuth } from '@/contexts/AuthContext'
 import { supabase, isDemoMode } from '@/lib/supabase'
 import { sbCreateLeadTarefa } from '@/lib/supabaseData'
+import OrganizarRelato from '@/components/ia/OrganizarRelato'
 
 const TABS = [
   { id: 'dados', label: 'Dados', icon: User },
@@ -153,6 +153,13 @@ export function CardDetail({ card, onClose, onLiberar, onDesqualificar, onCardUp
     etapaAtual: card.etapa,
     liberado: card.liberado,
   })
+
+  // A IA só preenche os formulários; salvar continua nos botões atuais.
+  function aplicarRelatoOrganizado({ contato, tarefa }) {
+    setContatoForm((prev) => ({ ...prev, ...contato }))
+    setTarefaForm((prev) => ({ ...prev, ...tarefa }))
+    setErroContato(null)
+  }
 
   async function handleContatoSubmit(event) {
     event.preventDefault()
@@ -693,6 +700,14 @@ export function CardDetail({ card, onClose, onLiberar, onDesqualificar, onCardUp
                     className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-300 focus:border-rca-primary focus:ring-2 focus:ring-rca-primary/10"
                   />
                 </label>
+
+                <OrganizarRelato
+                  key={card.id}
+                  card={card}
+                  relato={contatoForm.resumo}
+                  nomeContato={contatoForm.nome_contato}
+                  onAplicar={aplicarRelatoOrganizado}
+                />
 
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <label className="space-y-1 text-xs font-medium text-slate-500">
