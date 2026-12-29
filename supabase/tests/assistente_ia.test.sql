@@ -1,5 +1,5 @@
 -- Testes SQL do Assistente de IA (docs/SDD_Assistente_IA.md, seção 11).
--- Rodar contra um banco com todas as migrations aplicadas, incluindo 20261229000001:
+-- Rodar contra um banco com todas as migrations aplicadas, incluindo 20261229000002:
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/assistente_ia.test.sql
 -- Tudo roda dentro de uma transação revertida no final: nada fica gravado.
 -- SET LOCAL ROLE authenticated é obrigatório; sem ele o RLS não é testado.
