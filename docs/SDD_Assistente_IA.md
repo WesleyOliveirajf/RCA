@@ -1,6 +1,6 @@
 # SDD: Assistente de IA do Sistema RCA
 
-**Data:** 2026-12-29 · **Status:** proposta, aguardando aprovação · **Implementação:** agente de código (Sonnet)
+**Data:** 2026-12-29 · **Status:** implementado (fases 0 a 3, 5 e 6); falta publicar e a avaliação manual do F2 (fase 4) · **Implementação:** agente de código (Sonnet)
 
 Leia `AGENTS.md` e `docs/AJUSTES.md` antes de começar. Onde este documento e o código divergirem, pare e avise; não adivinhe.
 
@@ -85,9 +85,10 @@ F2  Botão → Edge Function "ia" (acao: organizar_relato)
 
 ```
 supabase/
-├── migrations/<timestamp>_assistente_ia.sql   NOVO
+├── migrations/20261229000002_assistente_ia.sql   NOVO (idempotente)
 └── functions/ia/                             NOVO
-    ├── index.ts          entrada: autenticação, validação, rotas
+    ├── index.ts          entrada: liga o withSupabase ao restante
+    ├── rota.ts           validação, cotas e orquestração das duas rotas (sem conhecer o Supabase)
     ├── config.ts         modelos, limites, prazos
     ├── groq.ts           chamada HTTP e troca de modelo
     ├── privacidade.ts    remover e restaurar dados pessoais
@@ -95,7 +96,8 @@ supabase/
     ├── sugestoes.ts      F1: prompt, schema, validação, regras
     ├── relato.ts         F2: prompt, schema, validação
     ├── uso.ts            cotas e registro de consumo
-    └── *_test.ts         testes dos módulos
+    └── *_test.ts         testes dos módulos (inclui rota_test.ts)
+supabase/tests/assistente_ia.test.sql         NOVO (testes SQL com SET LOCAL ROLE)
 apps/web/src/
 ├── lib/ia.js                                 NOVO
 ├── hooks/useSugestoesIA.js                   NOVO
@@ -142,6 +144,8 @@ WHERE table_schema = 'public'
     ('lead_tarefas','agendado_para'), ('lead_tarefas','usuario_id'));
 ```
 
+> **Resultado em 2026-12-29:** nenhuma condição de parada. Item 5 = 5 colunas; 964 de 1.013 clientes com `ultima_compra` e valor; 6 usuários ativos. Divergências relatadas e não corrigidas: o RLS de `pipeline_cards` no remoto é só `cards_all_authenticated` (`ALL`, `true`) e não há `CHECK` de etapa. Detalhes em `docs/AJUSTES.md`.
+
 **Parar e avisar se:** o item 5 não retornar 5; `ultima_compra` e `valor_historico` estiverem quase vazios (F1 perde a base); ou houver mais de 20 usuários ativos (rever a seção 7). Divergência nos itens 1 e 2 deve ser relatada, **não corrigida** aqui.
 
 ---
@@ -149,6 +153,8 @@ WHERE table_schema = 'public'
 ## 5. Banco de dados
 
 Criar a migration com o conteúdo abaixo. Aplicar em produção só com autorização do usuário.
+
+> **Como foi implementada:** `supabase/migrations/20261229000002_assistente_ia.sql`, no estilo idempotente do repositório (`IF NOT EXISTS`, `CREATE OR REPLACE`, `DROP POLICY IF EXISTS`), com `ADD COLUMN IF NOT EXISTS nome_contato` no início (a coluna existe no banco remoto, mas nenhuma migration antiga a cria). O SQL abaixo é a referência lógica.
 
 ```sql
 -- Assistente de IA: cache de sugestões, registro de uso e seleção de candidatos
@@ -527,7 +533,7 @@ Você organiza relatos de contato escritos por vendedores brasileiros.
 Extraia apenas o que está escrito. Se algo não foi dito, use null. Não deduza interesse.
 
 - "resumo": reescreva com clareza em até 400 caracteres, sem acrescentar fatos.
-- "tipo": o canal usado, se estiver claro.
+- "tipo": o canal usado, somente se o relato disser (ligou, whatsapp, e-mail, visita). Se não disser, null.
 - "resultado":
   sem_resposta = ninguém atendeu ou respondeu
   sem_sucesso = houve contato, mas não com a pessoa certa ou sem avanço
@@ -538,7 +544,9 @@ Extraia apenas o que está escrito. Se algo não foi dito, use null. Não deduza
   reclamacao = reclamou
   outro = nenhum dos anteriores
 - "retorno_data": AAAA-MM-DD, quando citar dia da semana ou data. Consulte o calendário fornecido.
+  Se o dia da semana citado for o de hoje e o relato não disser "hoje", use a próxima ocorrência depois de hoje.
 - "retorno_em_dias": número inteiro, quando disser "em 30 dias", "mês que vem" (30), "semana que vem" (7).
+  Vale só para um novo contato combinado; prazo de entrega, pagamento ou validade não é retorno.
 - "retorno_hora": HH:MM, só se o horário foi dito.
 - "tarefa_titulo": próxima ação em até 80 caracteres, só se houver retorno ou pendência.
 
@@ -639,13 +647,13 @@ Seguir o visual existente: Tailwind, `lucide-react`, classes `btn-*`, `badge`, c
 
 Um commit por fase. Só avançar com os testes da fase passando. Não fazer push nem deploy sem autorização.
 
-- [ ] **Fase 0.** Conferências da seção 4 e registro do estado atual dos testes. `test_security_authorization_deny.py` deve falhar hoje, porque as funções `pode_*` sempre retornam `True`; não é regressão desta entrega.
-- [ ] **Fase 1.** Migration e testes SQL.
-- [ ] **Fase 2.** `config`, `privacidade`, `datas`, `groq` e testes; `functions-ci.yml` com `deno check` e `deno test`.
-- [ ] **Fase 3.** F2 completo: `relato.ts`, `uso.ts`, `index.ts`, `lib/ia.js`, `OrganizarRelato.jsx`. Começa por F2 porque é menor e valida o caminho inteiro.
-- [ ] **Fase 4.** Avaliação manual de F2.
-- [ ] **Fase 5.** F1 completo: `sugestoes.ts`, hook, painel.
-- [ ] **Fase 6.** Documentação: `AGENTS.md` (tabelas, RPC `fn_ia_candidatos`, changelog), `docs/ARCHITECTURE.md` (Edge Function como exceção para IA), `docs/AJUSTES.md`.
+- [x] **Fase 0.** Conferências da seção 4 (feitas em 2026-12-29). **O estado dos testes do backend não foi registrado:** a máquina só tinha Python 3.9 e 3.15, e o projeto exige 3.11 ou mais (as dependências fixadas não compilam no 3.15). Registrar antes da PR, num ambiente 3.11/3.12. `test_security_authorization_deny.py` deve falhar hoje, porque as funções `pode_*` sempre retornam `True`; não é regressão desta entrega.
+- [x] **Fase 1.** Migration e testes SQL.
+- [x] **Fase 2.** `config`, `privacidade`, `datas`, `groq` e testes; `functions-ci.yml` com `deno check` e `deno test`.
+- [x] **Fase 3.** F2 completo: `relato.ts`, `uso.ts`, `index.ts`, `lib/ia.js`, `OrganizarRelato.jsx`. Começa por F2 porque é menor e valida o caminho inteiro.
+- [ ] **Fase 4.** Avaliação manual de F2. (pendente: exige a chave com Zero Data Retention e 20 relatos reais anonimizados; um teste de fumaça com 4 relatos fictícios já corrigiu o prompt)
+- [x] **Fase 5.** F1 completo: `sugestoes.ts`, hook, painel.
+- [x] **Fase 6.** Documentação: `AGENTS.md` (tabelas, RPC `fn_ia_candidatos`, changelog), `docs/ARCHITECTURE.md` (Edge Function como exceção para IA), `docs/AJUSTES.md`.
 
 **Pronto quando:** os quatro critérios da seção 1.2 forem demonstrados; `npm run lint`, `npm test -- --run`, `npm run build` e os testes Deno passarem; e, com uma `GROQ_API_KEY` inválida, F1 mostrar regras e F2 mostrar aviso, sem quebrar o Kanban.
 
