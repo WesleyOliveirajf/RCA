@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 const ROUTE_TITLES = {
   '/': 'Pipeline',
   '/clientes': 'Clientes',
+  '/inativos': 'Clientes Inativos',
   '/dashboard': 'Dashboard',
   '/qualificacao': 'Em Análise',
   '/usuarios': 'Usuários',

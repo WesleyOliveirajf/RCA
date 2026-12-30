@@ -3,6 +3,7 @@ import {
   Kanban,
   LayoutDashboard,
   Users,
+  UserX,
   UserCog,
   Star,
   Settings,
@@ -28,6 +29,13 @@ const navItems = [
     icon: Users,
     minPerfil: 'vendedor',
     description: 'Base de clientes',
+  },
+  {
+    to: '/inativos',
+    label: 'Clientes Inativos',
+    icon: UserX,
+    minPerfil: 'vendedor',
+    description: 'Cadastro de inativos',
   },
   {
     to: '/dashboard',

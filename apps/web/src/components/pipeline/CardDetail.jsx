@@ -27,6 +27,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase, isDemoMode } from '@/lib/supabase'
 import { sbCreateLeadTarefa } from '@/lib/supabaseData'
 import OrganizarRelato from '@/components/ia/OrganizarRelato'
+import { WhatsappButton } from '@/components/common/WhatsappButton'
 import { TIPO_OPTIONS, RESULTADO_OPTIONS, RESULTADO_LABELS } from '@/lib/contato'
 
 const TABS = [
@@ -419,6 +420,11 @@ export function CardDetail({ card, onClose, onLiberar, onDesqualificar, onCardUp
                     <InfoRow icon={User} label="CNPJ" value={cliente?.cnpj} />
                     <InfoRow icon={User} label="Contato" value={cliente?.nome_contato || '-'} />
                     <InfoRow icon={Phone} label="Telefone" value={cliente?.telefone} isLink={`tel:${cliente?.telefone}`} />
+                    {cliente?.telefone && (
+                      <div className="pl-[calc(14px+0.75rem)]">
+                        <WhatsappButton cliente={cliente} compact />
+                      </div>
+                    )}
                     <InfoRow icon={Mail} label="E-mail" value={cliente?.email} isLink={`mailto:${cliente?.email}`} />
                     <InfoRow icon={MapPin} label="Cidade" value={`${cliente?.cidade}/${cliente?.estado}`} />
                     <InfoRow icon={Tag} label="Segmento" value={cliente?.segmento} />
