@@ -27,6 +27,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supabase, isDemoMode } from '@/lib/supabase'
 import { sbCreateLeadTarefa } from '@/lib/supabaseData'
 import OrganizarRelato from '@/components/ia/OrganizarRelato'
+import { TIPO_OPTIONS, RESULTADO_OPTIONS, RESULTADO_LABELS } from '@/lib/contato'
 
 const TABS = [
   { id: 'dados', label: 'Dados', icon: User },
@@ -54,26 +55,6 @@ const RESULTADO_COLORS = {
   outro: 'bg-slate-100 text-slate-500',
 }
 
-const TIPO_OPTIONS = [
-  { value: 'ligacao', label: 'Ligação' },
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'email', label: 'E-mail' },
-  { value: 'visita', label: 'Visita' },
-  { value: 'pos_venda', label: 'Pós-venda' },
-]
-
-const RESULTADO_OPTIONS = [
-  { value: '', label: 'Sem resultado definido' },
-  { value: 'sem_resposta', label: 'Sem resposta' },
-  { value: 'sem_sucesso', label: 'Sem Sucesso' },
-  { value: 'interessado', label: 'Interessado' },
-  { value: 'sem_interesse', label: 'Sem interesse' },
-  { value: 'agendar_retorno', label: 'Agendar retorno' },
-  { value: 'pedido_realizado', label: 'Pedido realizado' },
-  { value: 'reclamacao', label: 'Reclamação' },
-  { value: 'outro', label: 'Outro' },
-]
-
 const CONTATO_INICIAL = {
   tipo: 'ligacao',
   nome_contato: '',
@@ -89,7 +70,6 @@ const TAREFA_INICIAL = {
   tarefa_agendada_para: '',
 }
 
-const RESULTADO_LABELS = Object.fromEntries(RESULTADO_OPTIONS.map((option) => [option.value, option.label]))
 
 const DESQUALIFICACAO_INICIAL = {
   motivo: '',

@@ -198,12 +198,14 @@ Duas ajudas ao vendedor. **A IA sugere, a pessoa decide:** ela nunca move card, 
 - O banco filtra e pontua (`fn_ia_candidatos`); a IA recebe só 15 finalistas, em **uma chamada por usuário por dia**.
 - Sem IA (falha, cota ou chave ausente): F1 usa regras fixas (`origem: "regras"`); F2 mostra aviso e o formulário manual segue igual. O F1 nunca devolve erro por falha da IA.
 - **Privacidade:** e-mail, CNPJ/CPF, telefone e nomes cadastrados viram marcadores antes de sair e são restaurados na resposta. `card_id` e `cliente_id` nunca saem. Detalhes em `privacidade.ts`.
-- **Cotas** (contadas em `ia_uso`): F1 = 1 geração + 2 atualizações por dia; F2 = 15 por 24 h por usuário; 90 por modelo em 24 h, todos somados. O limite do Groq vale para a **organização inteira**: projetar para 100 req/dia por modelo.
+- **Cotas** (contadas em `ia_uso`): F1 = 1 geração + 2 atualizações por dia (só sucessos) e teto de 6 tentativas por dia contando falhas; F2 = 15 tentativas por 24 h por usuário (um pedido que cai no modelo reserva gasta 2); 90 por modelo em 24 h, todos somados. O limite do Groq vale para a **organização inteira**: projetar para 100 req/dia por modelo.
 - Camadas: `index.ts` liga o `withSupabase`; `rota.ts` valida, aplica cotas e orquestra (sem conhecer o Supabase); `uso.ts` é o acesso a dados; `groq.ts` é a única que usa rede; os demais módulos são funções puras.
 
 ### Operação
 
 - **Segredo:** `GROQ_API_KEY` só em `supabase secrets` (nunca em `VITE_*`, no Git ou em chat). Opcionais: `IA_BASE_URL`, `IA_MODELO_SUGESTOES`, `IA_MODELO_RELATO`.
+- **Nasce desligado:** a migration insere `ia_habilitada = false`. Ligar só depois do Zero Data Retention e da avaliação do F2: `UPDATE public.configuracoes SET valor = 'true'::jsonb WHERE chave = 'ia_habilitada';`.
+- **Retenção:** a função apaga `ia_sugestoes` com mais de 7 dias e `ia_uso` com mais de 90 dias a cada geração do F1 (best effort).
 - **Desligar sem deploy:** `UPDATE public.configuracoes SET valor = 'false' WHERE chave = 'ia_habilitada';` (a coluna é JSONB; a função aceita `true` e `"true"`).
 - **Consumo:** SQL do `docs/SDD_Assistente_IA.md`, seção 13, sobre `ia_uso`.
 - **Antes de usar dados reais:** ativar Zero Data Retention em console.groq.com/settings/data-controls.

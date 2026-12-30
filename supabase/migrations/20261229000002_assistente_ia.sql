@@ -44,9 +44,10 @@ DROP POLICY IF EXISTS "ia_uso_select_admin" ON public.ia_uso;
 CREATE POLICY "ia_uso_select_admin" ON public.ia_uso
   FOR SELECT TO authenticated USING (public.fn_eh_admin());
 
--- configuracoes.valor é JSONB: o valor aqui é o booleano true
+-- configuracoes.valor é JSONB. Nasce DESLIGADO: ligar só depois do Zero Data Retention e da avaliação do F2:
+--   UPDATE public.configuracoes SET valor = 'true'::jsonb WHERE chave = 'ia_habilitada';
 INSERT INTO public.configuracoes (chave, valor, descricao)
-VALUES ('ia_habilitada', 'true'::jsonb, 'Liga/desliga o assistente de IA')
+VALUES ('ia_habilitada', 'false'::jsonb, 'Liga/desliga o assistente de IA')
 ON CONFLICT (chave) DO NOTHING;
 
 -- SECURITY INVOKER: o RLS do usuário decide o que é visível

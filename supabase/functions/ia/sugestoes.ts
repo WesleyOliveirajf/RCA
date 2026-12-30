@@ -2,7 +2,7 @@
 // O banco já filtrou e pontuou os candidatos (fn_ia_candidatos); a IA só ordena e explica.
 
 import { LIMITES } from "./config.ts";
-import { nomeEPartes, ocultar } from "./privacidade.ts";
+import { cortar, nomeEPartes, ocultar } from "./privacidade.ts";
 
 export const CANAIS = ["ligacao", "whatsapp", "email", "visita"] as const;
 export type Canal = (typeof CANAIS)[number];
@@ -10,6 +10,8 @@ export type Canal = (typeof CANAIS)[number];
 const ACAO_MAX = 60;
 const MOTIVO_MAX = 160;
 const RELATO_MAX = 200;
+const TAREFA_MAX = 120;
+const SEGMENTO_MAX = 60;
 const MARCADOR = /\[(EMAIL|DOC|TEL|NOME)_\d+\]/;
 
 /** Uma linha de fn_ia_candidatos. dias_atraso_*: 0 é hoje, positivo é atraso, negativo é futuro. */
@@ -101,15 +103,17 @@ function omitirNulos(o: Record<string, unknown>): Record<string, unknown> {
  */
 export function montarMensagemUsuario(candidatos: Candidato[]): string {
   const lista = candidatos.map((c, i) => {
-    const nomes = [c.razao_social, c.nome_fantasia, ...nomeEPartes(c.nome_contato)];
+    const nomes = [...nomeEPartes(c.razao_social, true), ...nomeEPartes(c.nome_fantasia, true), ...nomeEPartes(c.nome_contato)];
     // Oculta o texto inteiro e só então corta: cortar antes poderia deixar um pedaço de nome sem marcador.
-    const relato = c.ultimo_resumo ? ocultar(c.ultimo_resumo, nomes).texto.slice(0, RELATO_MAX) : null;
-    const tarefa = c.tarefa_titulo ? ocultar(c.tarefa_titulo, nomes).texto : null;
+    const relato = c.ultimo_resumo ? cortar(ocultar(c.ultimo_resumo, nomes).texto, RELATO_MAX) : null;
+    const tarefa = c.tarefa_titulo ? cortar(ocultar(c.tarefa_titulo, nomes).texto, TAREFA_MAX) : null;
+    // segmento é texto livre digitado por pessoas: também passa pela máscara.
+    const segmento = c.segmento ? cortar(ocultar(c.segmento, nomes).texto, SEGMENTO_MAX) : null;
     const valor = c.valor_historico === null ? null : Number(c.valor_historico);
     return omitirNulos({
       ref: refDe(i),
       etapa: c.etapa,
-      segmento: c.segmento,
+      segmento,
       valor_historico: valor,
       compras: c.qtd_compras,
       meses_sem_comprar: c.meses_sem_comprar,
@@ -131,10 +135,6 @@ function dias(n: number): string {
 function moeda(n: number): string {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })
     .format(n).replace(/\u00a0/g, " ");
-}
-
-function cortar(texto: string, max: number): string {
-  return texto.trim().slice(0, max).trim();
 }
 
 /** Texto das regras fixas: a primeira condição verdadeira vence; a parte sem dado é omitida. */
@@ -216,7 +216,6 @@ export function validarSugestoes(bruto: unknown, candidatos: Candidato[]): ItemS
  */
 export function consolidar(candidatos: Candidato[], ia: ItemSugestao[] | null): ItemSugestao[] {
   const max = LIMITES.itensMaximos;
-  const doIa = new Map((ia ?? []).map((i) => [i.card_id, i]));
   const usados = new Set<string>();
   const saida: ItemSugestao[] = [];
   const incluir = (item: ItemSugestao) => {
@@ -227,10 +226,9 @@ export function consolidar(candidatos: Candidato[], ia: ItemSugestao[] | null): 
 
   const vencidos = candidatos.filter(vencido);
   // Entre os vencidos, a ordem da IA primeiro; os que ela omitiu entram depois, por pontos.
-  const ordemIa = (ia ?? []).map((i) => i.card_id);
-  const vencidosDoIa = ordemIa.filter((id) => vencidos.some((v) => v.card_id === id));
-  for (const id of vencidosDoIa) incluir(doIa.get(id)!);
-  for (const v of vencidos) incluir(doIa.get(v.card_id) ?? itemDeRegras(v));
+  const idsVencidos = new Set(vencidos.map((v) => v.card_id));
+  for (const item of ia ?? []) if (idsVencidos.has(item.card_id)) incluir(item);
+  for (const v of vencidos) incluir(itemDeRegras(v));
 
   for (const item of ia ?? []) incluir(item);
   for (const c of candidatos) incluir(itemDeRegras(c));

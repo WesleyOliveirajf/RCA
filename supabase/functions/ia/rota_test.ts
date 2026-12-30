@@ -77,6 +77,7 @@ function repoFalso(sobrescreve: Partial<Repositorio> = {}): Espiao {
       return Promise.resolve(CANDIDATOS);
     },
     clientesContatadosDesde: () => Promise.resolve(new Set<string>()),
+    purgarAntigos: () => Promise.resolve(),
     ...sobrescreve,
   };
   return { repo, registrados, salvos, buscas, contagens };
@@ -379,13 +380,45 @@ Deno.test("F1: com IA, ordena, grava o cache e não vaza nome, telefone, UUID ne
   assertEquals(registrados[0].tentativas.map((t) => [t.modelo, t.status]), [["openai/gpt-oss-120b", "sucesso"]]);
 });
 
-Deno.test("F1: cota de geração conta só sucessos do dia, desde o início do dia em São Paulo", async () => {
+Deno.test("F1: cotas contam sucessos e tentativas do dia, desde o início do dia em São Paulo", async () => {
   const { repo, contagens } = repoFalso();
   await tratar(pedido(PEDIDO_F1), repo, opcoes(() => Promise.resolve(f1Ok([itemIa("C1")]))));
-  assertEquals(contagens.length, 1);
-  assertEquals(contagens[0].funcao, "sugestoes");
-  assertEquals(contagens[0].somenteSucesso, true);
-  assertEquals(contagens[0].desde.toISOString(), INICIO_DO_DIA);
+  assertEquals(contagens.length, 2);
+  assertEquals(contagens.map((c) => [c.funcao, c.somenteSucesso]), [["sugestoes", true], ["sugestoes", undefined]]);
+  for (const c of contagens) assertEquals(c.desde.toISOString(), INICIO_DO_DIA);
+});
+
+Deno.test("F1: com o provedor falhando, o teto de tentativas impede novas chamadas (cai nas regras)", async () => {
+  let chamadas = 0;
+  const f: typeof fetch = () => {
+    chamadas++;
+    return Promise.resolve(f1Ok([itemIa("C1")]));
+  };
+  // Nenhum sucesso hoje, mas 6 tentativas que falharam.
+  const { repo, salvos } = repoFalso({
+    contarUsoUsuario: (_f, _d, somenteSucesso) => Promise.resolve(somenteSucesso ? 0 : 6),
+  });
+  const r = await tratar(pedido({ acao: "sugestoes", atualizar: true }), repo, opcoes(f));
+  assertEquals(r.status, 200);
+  assertEquals((await r.json()).origem, "regras");
+  assertEquals(chamadas, 0);
+  assertEquals(salvos[0].s.origem, "regras");
+});
+
+Deno.test("F1: apaga dados antigos (sugestões de 7 dias, consumo de 90) e ignora falha da limpeza", async () => {
+  const cortes: [string, string][] = [];
+  const ok = repoFalso({
+    purgarAntigos: (dia, uso) => {
+      cortes.push([dia, uso.toISOString()]);
+      return Promise.resolve();
+    },
+  });
+  await tratar(pedido(PEDIDO_F1), ok.repo, opcoes(() => Promise.resolve(f1Ok([itemIa("C1")]))));
+  assertEquals(cortes, [["2026-12-22", "2026-09-30T15:00:00.000Z"]]);
+
+  const falha = repoFalso({ purgarAntigos: () => Promise.reject(new Error("falha em ia_uso")) });
+  const r = await tratar(pedido(PEDIDO_F1), falha.repo, opcoes(() => Promise.resolve(f1Ok([itemIa("C1")]))));
+  assertEquals(r.status, 200);
 });
 
 Deno.test("F1: cache de hoje da IA volta sem gastar cota, com `feito` calculado", async () => {

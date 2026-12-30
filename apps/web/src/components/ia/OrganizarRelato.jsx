@@ -2,28 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Loader2, Check, X } from 'lucide-react'
 import { isDemoMode } from '@/lib/supabase'
 import { organizarRelato } from '@/lib/ia'
+import { TIPO_LABELS, RESULTADO_LABELS } from '@/lib/contato'
 
 const RELATO_MIN = 10
 const RELATO_MAX = 2000
 
-// Rótulos iguais aos de CardDetail (TIPO_OPTIONS e RESULTADO_OPTIONS).
-const TIPO_LABELS = {
-  ligacao: 'Ligação',
-  whatsapp: 'WhatsApp',
-  email: 'E-mail',
-  visita: 'Visita',
-  pos_venda: 'Pós-venda',
-}
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/
+const DATA_HORA_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
+const texto = (v) => (typeof v === 'string' && v.trim() ? v : null)
 
-const RESULTADO_LABELS = {
-  sem_resposta: 'Sem resposta',
-  sem_sucesso: 'Sem Sucesso',
-  interessado: 'Interessado',
-  sem_interesse: 'Sem interesse',
-  agendar_retorno: 'Agendar retorno',
-  pedido_realizado: 'Pedido realizado',
-  reclamacao: 'Reclamação',
-  outro: 'Outro',
+/** A resposta vem de fora: só passa o que bate com as opções e formatos do formulário. */
+function sanear(r) {
+  const resumo = texto(r?.resumo)
+  if (!resumo) return null
+  return {
+    resumo,
+    tipo: Object.hasOwn(TIPO_LABELS, r.tipo) ? r.tipo : null,
+    resultado: r.resultado && Object.hasOwn(RESULTADO_LABELS, r.resultado) ? r.resultado : null,
+    proximo_contato: DATA_RE.test(r.proximo_contato) ? r.proximo_contato : null,
+    tarefa_titulo: texto(r.tarefa_titulo),
+    tarefa_agendada_para: DATA_HORA_RE.test(r.tarefa_agendada_para) ? r.tarefa_agendada_para : null,
+  }
 }
 
 /** AAAA-MM-DD -> DD/MM/AAAA, sem passar por Date (evita deslocar o dia por fuso). */
@@ -86,7 +85,9 @@ export default function OrganizarRelato({ card, relato, nomeContato, onAplicar }
       const mudou = atual.current.cardId !== enviado.cardId || atual.current.relato.trim() !== enviado.relato
       if (!montado.current || mudou) return
       setSubstituir(false)
-      setProposta(resposta)
+      const saneada = sanear(resposta)
+      if (saneada === null) throw new Error('A IA devolveu uma resposta inválida. Preencha o contato manualmente.')
+      setProposta(saneada)
     } catch (err) {
       if (!montado.current || atual.current.cardId !== enviado.cardId) return
       setErro(err?.message || 'Não foi possível organizar o relato agora.')

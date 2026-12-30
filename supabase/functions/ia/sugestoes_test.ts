@@ -266,3 +266,33 @@ Deno.test("vencido: tarefa ou retorno de hoje em diante", () => {
   assertEquals(vencido(cand({ dias_atraso_tarefa: -1, dias_atraso_retorno: -3 })), false);
   assertEquals(vencido(cand()), false);
 });
+
+Deno.test("mensagem ao provedor: segmento e tarefa passam pela máscara e têm tamanho limitado", () => {
+  const msg = montarMensagemUsuario([
+    cand({
+      segmento: "Cliente do João, fone (11) 98888-7777",
+      tarefa_titulo: "Ligar para maria@exemplo.com " + "x".repeat(500),
+      nome_contato: "João Pereira",
+    }),
+  ]);
+  assertFalse(msg.includes("João"));
+  assertFalse(msg.includes("98888"));
+  assertFalse(msg.includes("maria@"));
+  const item = JSON.parse(msg)[0];
+  assert(item.tarefa.length <= 120);
+  assert(item.segmento.length <= 60);
+});
+
+Deno.test("mensagem ao provedor: partes da razão social (Malharia, Exemplo) também são ocultadas", () => {
+  const msg = montarMensagemUsuario([
+    cand({
+      razao_social: "Malharia Exemplo Ltda",
+      nome_fantasia: null,
+      ultimo_resumo: "Falei com o pessoal da Malharia, o Exemplo vai responder. Ltda não importa.",
+    }),
+  ]);
+  assertFalse(msg.includes("Malharia"));
+  assertFalse(msg.includes("Exemplo"));
+  // Palavra genérica fica no texto: ocultá-la só estraga a frase.
+  assertStringIncludes(msg, "Ltda");
+});

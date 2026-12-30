@@ -3,7 +3,7 @@
 // A IA sugere, a pessoa decide: nunca move card, salva contato, cria tarefa ou envia mensagem.
 
 import { type ConfigIA, LIMITES, ordemModelos } from "./config.ts";
-import { hojeSP, inicioDoDiaSP } from "./datas.ts";
+import { hojeSP, inicioDoDiaSP, somarDias } from "./datas.ts";
 import { chamarGroq } from "./groq.ts";
 import { nomeEPartes, ocultar } from "./privacidade.ts";
 import * as relato from "./relato.ts";
@@ -108,8 +108,8 @@ async function organizarRelato(
 
   const { razao_social, nome_fantasia, nome_contato } = card.cliente;
   const { texto, mapa } = ocultar(entrada.relato, [
-    razao_social,
-    nome_fantasia,
+    ...nomeEPartes(razao_social, true),
+    ...nomeEPartes(nome_fantasia, true),
     ...nomeEPartes(nome_contato),
     ...nomeEPartes(entrada.nome_contato),
   ]);
@@ -158,9 +158,12 @@ async function sugerir(
     (cache.origem === "ia" || agora.getTime() - new Date(cache.created_at).getTime() < LIMITES.cacheRegrasMinutos * MINUTO_MS);
   if (cache !== null && cacheValido && !atualizar) return await responderDoCache(cache, repo, inicioDia);
 
-  // Só contam as gerações bem-sucedidas: o objetivo é limitar atualizações, não punir falhas.
+  // Gerações bem-sucedidas limitam as atualizações; o teto de tentativas (com falhas) impede que um usuário
+  // gaste a cota compartilhada do modelo clicando em "Atualizar" enquanto o provedor falha.
   const geracoes = await repo.contarUsoUsuario("sugestoes", inicioDia, true);
-  const podeUsarIA = geracoes < LIMITES.sugestoesGeracoesPorDia + LIMITES.sugestoesAtualizacoesPorDia;
+  const tentativasHoje = await repo.contarUsoUsuario("sugestoes", inicioDia);
+  const podeUsarIA = geracoes < LIMITES.sugestoesGeracoesPorDia + LIMITES.sugestoesAtualizacoesPorDia &&
+    tentativasHoje < LIMITES.sugestoesTentativasPorDia;
   if (cache !== null && atualizar && !podeUsarIA) return await responderDoCache(cache, repo, inicioDia);
 
   const excluir = await repo.clientesSugeridosAOutros(dia);
@@ -203,6 +206,15 @@ async function sugerir(
   } catch (e) {
     // Sem cache a resposta continua valida; só a próxima abertura recalcula.
     console.error("ia: falha ao gravar sugestoes", e instanceof Error ? e.name : "desconhecido");
+  }
+  try {
+    await repo.purgarAntigos(
+      somarDias(dia, -LIMITES.retencaoSugestoesDias),
+      new Date(agora.getTime() - LIMITES.retencaoUsoDias * DIA_MS),
+    );
+  } catch (e) {
+    // Limpeza é oportunista: falhar não afeta a resposta.
+    console.error("ia: falha ao purgar dados antigos", e instanceof Error ? e.name : "desconhecido");
   }
   // Candidatos já excluem quem foi contatado hoje, então nada aqui está "feito".
   return Response.json(montarResposta(origem, agora.toISOString(), itens, new Set()));
