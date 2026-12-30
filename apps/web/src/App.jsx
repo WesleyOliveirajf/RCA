@@ -7,6 +7,7 @@ import { PipelinePage } from '@/pages/PipelinePage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { ClientesPage } from '@/pages/ClientesPage'
 import { ClienteDetailPage } from '@/pages/ClienteDetailPage'
+import { ClientesInativosPage } from '@/pages/ClientesInativosPage'
 import { QualificacaoPage } from '@/pages/QualificacaoPage'
 import { ConfigPage } from '@/pages/ConfigPage'
 import { UsuariosPage } from '@/pages/UsuariosPage'
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="clientes" element={<ClientesPage />} />
           <Route path="clientes/:id" element={<ClienteDetailPage />} />
+          <Route path="inativos" element={<ClientesInativosPage />} />
           <Route path="qualificacao" element={<QualificacaoPage />} />
           <Route path="usuarios" element={<UsuariosPage />} />
           <Route path="config" element={<ConfigPage />} />
