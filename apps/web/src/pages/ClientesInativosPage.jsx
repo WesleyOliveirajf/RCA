@@ -5,6 +5,7 @@ import { useClientes } from '@/hooks/useClientes'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { SearchInput } from '@/components/common/SearchInput'
 import { EmptyState } from '@/components/common/EmptyState'
+import { WhatsappButton } from '@/components/common/WhatsappButton'
 import { NovoClienteModal } from '@/components/clientes/NovoClienteModal'
 
 const FILTROS = { status: 'inativo', limite: 200 }
@@ -91,6 +92,7 @@ export function ClientesInativosPage() {
                   <th className="px-4 py-3 font-medium text-slate-600 hidden md:table-cell">Cidade/UF</th>
                   <th className="px-4 py-3 font-medium text-slate-600 hidden lg:table-cell">Última compra</th>
                   <th className="px-4 py-3 font-medium text-slate-600">Valor hist.</th>
+                  <th className="px-4 py-3 font-medium text-slate-600 text-right">Contato</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -117,6 +119,9 @@ export function ClientesInativosPage() {
                     </td>
                     <td className="px-4 py-3 text-slate-600 hidden lg:table-cell">{formatDate(c.ultima_compra)}</td>
                     <td className="px-4 py-3 font-medium text-slate-800">{formatCurrency(c.valor_historico)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <WhatsappButton cliente={c} compact />
+                    </td>
                   </tr>
                 ))}
               </tbody>
